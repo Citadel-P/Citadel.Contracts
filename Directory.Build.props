@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.0.1-preview</Version>
+    <AssemblyVersion>0.0.1</AssemblyVersion>
+	<Copyright>Citadel © 2024. All rights reserved.</Copyright>
+  </PropertyGroup>
+
+  <PropertyGroup>
+	 <TargetFramework>net9.0</TargetFramework>
+	 <RepositoryType>git</RepositoryType>
+	 <RepositoryUrl>https://github.com/Citadel/Citadel</RepositoryUrl>
+	 <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+</Project>
