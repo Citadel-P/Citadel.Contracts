@@ -1,48 +1,29 @@
-﻿namespace Contracts.Broker.Models;
+﻿using System.Text.Json.Serialization;
+using Contracts.Broker.EventMessaging;
+using EasyNetQ;
 
-using System.Text.Json.Serialization;
+namespace Contracts.Broker.Models;
 
-public sealed class ContainerListMessage
+[Queue("AGENT.CONTAINERS.INF", ExchangeName = "EXC.AGENT.CONTAINER")]
+public sealed class ContainerListMessage : IRoutingEvent
 {
+    public const string ForTopic = "EVT.AGENT.CONTAINERS.INF";
+
+    /// <summary>
+    /// The Docker daemon ID, it identifies the agent instance in Citadel Api
+    /// </summary>
     [JsonPropertyName("id")]
-    public string Id { get; set; }
+    public string ID { get; set; }
 
-    [JsonPropertyName("names")]
-    public IList<string> Names { get; set; }
+    /// <summary>
+    /// Get or Set the datetime in which this message is sent (should be in UTC)
+    /// </summary>
+    [JsonPropertyName("createdAtUtc")]
+    public DateTime CreatedAtUtc { get; set; }
 
-    [JsonPropertyName("image")]
-    public string Image { get; set; }
+    [JsonPropertyName("containersInfo")]
+    public IList<ContainerInfoMessage> ContainersInfo { get; set; }
 
-    [JsonPropertyName("imageID")]
-    public string ImageID { get; set; }
-
-    [JsonPropertyName("command")]
-    public string Command { get; set; }
-
-    [JsonPropertyName("created")]
-    public int Created { get; set; }
-
-    [JsonPropertyName("ports")]
-    public IList<PortMessage> Ports { get; set; }
-
-    [JsonPropertyName("sizeRw")]
-    public long SizeRw { get; set; }
-
-    [JsonPropertyName("sizeRootFs")]
-    public long SizeRootFs { get; set; }
-
-    [JsonPropertyName("state")]
-    public string State { get; set; }
-
-    [JsonPropertyName("containerStat")]
-    public ContainerStatMessage ContainerStat { get; set; }
-
-    [JsonPropertyName("status")]
-    public string Status { get; set; }
-
-    //[JsonPropertyName("NetworkSettings")]
-    //public SummaryNetworkSettingsMessage NetworkSettings { get; set; }
-
-    [JsonPropertyName("labels")]
-    public IDictionary<string, string> Labels { get; set; }
+    [JsonIgnore]
+    public string Topic => ForTopic;
 }
