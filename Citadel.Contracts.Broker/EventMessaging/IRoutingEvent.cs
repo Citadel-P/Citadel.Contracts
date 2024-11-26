@@ -16,5 +16,5 @@ public interface IRoutingEvent
     /// The Docker daemon ID, it identifies the agent instance in Citadel Api
     /// </summary>
     [JsonPropertyName("id")]
-    public string ID { get; set; }
+    string ID { get; set; }
 }

@@ -5,12 +5,6 @@ using System.Text.Json.Serialization;
 public sealed class ContainerStatMessage
 {
     /// <summary>
-    /// Get or Set the datetime in which this record is set (should be in UTC)
-    /// </summary>
-    [JsonPropertyName("createdAtUtc")]
-    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
-
-    /// <summary>
     /// Get or Set the total memory used by the container
     /// </summary>
     [JsonPropertyName("memoryUsage")]

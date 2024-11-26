@@ -10,14 +10,13 @@ namespace Contracts.Broker.EventMessaging.SerializeContext;
 [JsonSerializable(typeof(SystemInfoMessage))]
 [JsonSerializable(typeof(SwarmInfoMessage))]
 [JsonSerializable(typeof(SwarmPeerMessage))]
-[JsonSerializable(typeof(ContainersInfoMessage))]
-[JsonSerializable(typeof(List<ContainerListMessage>))]
+[JsonSerializable(typeof(ContainerListMessage))]
+[JsonSerializable(typeof(List<ContainerInfoMessage>))]
+[JsonSerializable(typeof(ContainerEventMessage))]
 [JsonSerializable(typeof(ContainerStatMessage))]
 [JsonSerializable(typeof(PortMessage))]
 [JsonSerializable(typeof(SummaryNetworkSettingsMessage))]
 [JsonSerializable(typeof(EndpointSettingsMessage))]
-[JsonSerializable(typeof(EventMessage))]
-[JsonSerializable(typeof(Actor))]
 [JsonSerializable(typeof(ContainerLogMessage))]
 internal partial class BrokerJsonContext : JsonSerializerContext
 {
