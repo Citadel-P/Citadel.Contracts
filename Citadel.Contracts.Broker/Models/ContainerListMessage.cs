@@ -15,8 +15,7 @@ public sealed class ContainerListMessage : IRoutingEvent
     [JsonPropertyName("id")]
     public string ID { get; set; }
 
-    /// <summary>
-    /// Get or Set the datetime in which this message is sent
+     /// Get or Set the datetime in which this message is sent
     /// </summary>
     [JsonPropertyName("created")]
     public long Created { get; set; }
