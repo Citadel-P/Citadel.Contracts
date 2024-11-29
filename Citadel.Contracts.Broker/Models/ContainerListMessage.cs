@@ -15,11 +15,10 @@ public sealed class ContainerListMessage : IRoutingEvent
     [JsonPropertyName("id")]
     public string ID { get; set; }
 
-    /// <summary>
-    /// Get or Set the datetime in which this message is sent (should be in UTC)
+     /// Get or Set the datetime in which this message is sent
     /// </summary>
-    [JsonPropertyName("createdAtUtc")]
-    public DateTime CreatedAtUtc { get; set; }
+    [JsonPropertyName("created")]
+    public long Created { get; set; }
 
     [JsonPropertyName("containersInfo")]
     public IList<ContainerInfoMessage> ContainersInfo { get; set; }

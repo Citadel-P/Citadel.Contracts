@@ -18,8 +18,8 @@ public sealed class SystemInfoMessage : IRoutingEvent
     /// <summary>
     /// Get or Set the datetime in which this message is sent (should be in UTC)
     /// </summary>
-    [JsonPropertyName("createdAtUtc")]
-    public DateTime CreatedAtUtc { get; set; }
+    [JsonPropertyName("created")]
+    public long Created { get; set; }
 
     /// <summary>
     /// Get or Set the total memory used by all running containers
