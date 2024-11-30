@@ -33,6 +33,12 @@ public sealed class SystemInfoMessage : IRoutingEvent
     [JsonPropertyName("cpuUsage")]
     public double CpuUsage { get; set; }
 
+    [JsonPropertyName("rxBytes")]
+    public double? RxBytes { get; set; }
+
+    [JsonPropertyName("txBytes")]
+    public double? TxBytes { get; set; }
+
     /// <summary>
     /// Get or Set the networks count (only networks that are in use, dangling one's should not be included in the count)
     /// </summary>
