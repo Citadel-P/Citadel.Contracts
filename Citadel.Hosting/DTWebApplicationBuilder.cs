@@ -51,6 +51,7 @@ public static class DTWebApplicationBuilder
                 dtOptions?.WithAdditionalJsonOptions?.Invoke(options);
                 options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                options.JsonSerializerOptions.Converters.Add(new DatetimeOffsetConverter());
                 options.JsonSerializerOptions.Converters.Add(new DatetimeConverter());
             });
 
