@@ -10,55 +10,57 @@ public static class ControllerExtensions
 {
     public static ActionResult HandleResultForNoContent(this ControllerBase controller, Result result)
     {
-        return result.IsSuccess
+        return result.IsSuccess()
                     ? controller.NoContent()
                     : HandleFailure(controller, result);
     }
 
     public static ActionResult<TView> HandleResult<TView>(this ControllerBase controller, Result<TView> result) where TView : class
     {
-        return result.IsSuccess
-                    ? result.Value
+        return result.IsSuccess(out var value)
+                    ? value
                     : HandleFailure(controller, result);
     }
 
     public static ActionResult<TView> HandleResult<TModel, TView>(this ControllerBase controller, Result<TModel> result, Func<TModel, TView> mapper)
         where TModel : class
     {
-        return result.IsSuccess
-                    ? mapper(result.Value)
+        return result.IsSuccess(out var value)
+                    ? mapper(value)
                     : HandleFailure(controller, result);
     }
 
     private static ActionResult HandleFailure(ControllerBase controller, LightResults.IResult result)
     {
+        var isError = result.IsFailure(out var error);
+        
         if (controller.HttpContext.RequestAborted.IsCancellationRequested)
         {
-            return controller.Problem(result.Error.Message, statusCode: StatusCodes.Status499ClientClosedRequest);
+            return controller.Problem(error?.Message, statusCode: StatusCodes.Status499ClientClosedRequest);
         }
-        if (result.Error is NotFoundError)
+        if (error is NotFoundError)
         {
-            return controller.Problem(result.Error.Message, statusCode: StatusCodes.Status404NotFound);
+            return controller.Problem(error?.Message, statusCode: StatusCodes.Status404NotFound);
         }
-        else if (result.Error is ConflictError)
+        else if (error is ConflictError)
         {
-            return controller.Problem(result.Error.Message, statusCode: StatusCodes.Status409Conflict);
+            return controller.Problem(error?.Message, statusCode: StatusCodes.Status409Conflict);
         }
-        else if (result.Error is BadGatewayError)
+        else if (error is BadGatewayError)
         {
-            return controller.Problem(result.Error.Message, statusCode: StatusCodes.Status502BadGateway);
+            return controller.Problem(error?.Message, statusCode: StatusCodes.Status502BadGateway);
         }
-        else if (result.Error is BadRequestError)
+        else if (error is BadRequestError)
         {
             return controller.ToValidationProblem(result);
         }
-        else throw new NotImplementedException($"Unhandled error type {result.Error.GetType()}");
+        else throw new NotImplementedException($"Unhandled error type {error.GetType()}");
     }
 
     private static ActionResult ToValidationProblem(this ControllerBase controller, LightResults.IResult result)
     {
         var modelState = new ModelStateDictionary();
-        foreach (var error in result.Errors.FirstOrDefault()?.Metadata)
+        foreach (var error in result?.Errors?.FirstOrDefault()?.Metadata)
         {
             modelState.AddModelError(error.Key, error.Value.ToString());
         }

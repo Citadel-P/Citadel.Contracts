@@ -16,7 +16,7 @@ public sealed class ValidatorBehaviour<TMessage, TResponse>(IValidator<TMessage>
             var result = await validator.ValidateAsync(message, cancellationToken);
             if (!result.IsValid)
             {
-                var error = new BadRequestError(result.Errors.ToDictionary(
+                var error = new BadRequestError("Bad request" ,result.Errors.ToDictionary(
                                         s => s.PropertyName,
                                         s => (object)s.ErrorMessage));
 
@@ -33,7 +33,7 @@ public sealed class ValidatorBehaviour<TMessage, TResponse>(IValidator<TMessage>
                 }
                 else if (typeof(TResponse) == typeof(Result))
                 {
-                    return (dynamic)Result.Fail(error);
+                    return (dynamic)Result.Failure(error);
                 }
                 else
                 {
