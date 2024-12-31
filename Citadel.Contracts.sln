@@ -8,8 +8,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		Directory.Build.props = Directory.Build.props
 	EndProjectSection
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Citadel.Contracts.Broker", "Citadel.Contracts.Broker\Citadel.Contracts.Broker.csproj", "{A6390CD1-DE9C-4FE1-B673-A6CA6EE5A56D}"
-EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Citadel.Hosting", "Citadel.Hosting\Citadel.Hosting.csproj", "{DAF6DF42-BA6A-452F-A1A2-92B851725D7B}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Citadel.Hosting.Common", "Citadel.Hosting.Common\Citadel.Hosting.Common.csproj", "{30B5ED6C-D81D-48CA-85DE-F3BFFC52FE2B}"
@@ -20,10 +18,6 @@ Global
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{A6390CD1-DE9C-4FE1-B673-A6CA6EE5A56D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{A6390CD1-DE9C-4FE1-B673-A6CA6EE5A56D}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{A6390CD1-DE9C-4FE1-B673-A6CA6EE5A56D}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{A6390CD1-DE9C-4FE1-B673-A6CA6EE5A56D}.Release|Any CPU.Build.0 = Release|Any CPU
 		{DAF6DF42-BA6A-452F-A1A2-92B851725D7B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{DAF6DF42-BA6A-452F-A1A2-92B851725D7B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DAF6DF42-BA6A-452F-A1A2-92B851725D7B}.Release|Any CPU.ActiveCfg = Release|Any CPU
