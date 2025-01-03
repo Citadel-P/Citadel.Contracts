@@ -1,16 +1,14 @@
 ﻿using System.Text.Json.Serialization;
-using Hosting.Extensions;
-using Hosting.Extensions.OpenApi;
 using Hosting.Middlewares;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Hosting.Converters;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Hosting;
 using Serilog;
 using System.Reflection;
-using Swashbuckle.AspNetCore.SwaggerGen;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 
 namespace Hosting;
 
@@ -36,32 +34,19 @@ public static class DTWebApplicationBuilder
     {
         builder.Services
             .AddOptions()
-            .AddRouting(options =>
+            .ConfigureHttpJsonOptions(cfg =>
             {
-                // Kestrel still accept case-insensitive URLs
-                options.LowercaseUrls = true;
-                options.LowercaseQueryStrings = true;
+                dtOptions?.WithAdditionalJsonOptions?.Invoke(cfg);
+                cfg.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+                cfg.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                cfg.SerializerOptions.Converters.Add(new DatetimeOffsetConverter());
+                cfg.SerializerOptions.Converters.Add(new DatetimeConverter());
             })
-            .AddControllers(options =>
-            {
-                options.Filters.Add(new ProducesResponseTypeAttribute(typeof(ProblemDetails), 500));
-            })
-            .AddJsonOptions(options =>
-            {
-                dtOptions?.WithAdditionalJsonOptions?.Invoke(options);
-                options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-                options.JsonSerializerOptions.Converters.Add(new DatetimeOffsetConverter());
-                options.JsonSerializerOptions.Converters.Add(new DatetimeConverter());
-            });
-
-        builder.Services
-            .AddApiVersion()
             .AddProblemDetails()
             .AddHttpContextAccessor()
-            .AddMvcCore();
+            .AddSingleton<ProblemDetailsFactory, DefaultProblemDetailsFactory>();
 
-        builder.Services.AddSwaggerService(dtOptions?.MainAssembly, dtOptions?.WithAdditionalSwaggerOptions);
+        
         dtOptions?.WithServices?.Invoke(builder);
         return builder;
     }
@@ -76,7 +61,6 @@ public static class DTWebApplicationBuilder
         app.UseHttpsRedirection();
         app.UseStaticFiles();
 
-        app.ConfigureSwagger();
         app.UseMiddleware<UnhandledExceptionMiddleware>();
 
         dtOptions?.Configure?.Invoke(app);
@@ -114,8 +98,4 @@ public class DTWebApplicationOptions
     /// </summary>
     public Action<JsonOptions>? WithAdditionalJsonOptions { get; init; }
 
-    /// <summary>
-    /// Additional json options if any
-    /// </summary>
-    public Action<SwaggerGenOptions>? WithAdditionalSwaggerOptions { get; init; }
 }

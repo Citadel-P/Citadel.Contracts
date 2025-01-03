@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc;
 using LightResults;
 using Hosting.Common.ErrorTypes;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc.ViewEngines;
 
 namespace Hosting.Extensions;
 
@@ -22,12 +24,67 @@ public static class ControllerExtensions
                     : HandleFailure(controller, result);
     }
 
+    public static Results<NoContent, ProblemHttpResult> HandleResultForNoContent(Result result)
+    {
+        return result.IsSuccess()
+                    ? TypedResults.NoContent()
+                    : HandleFailure(result);
+    }
+
+    public static Results<Ok<TView>, ProblemHttpResult> HandleResult<TView>(Result<TView> result) where TView : class
+    {
+        return result.IsSuccess(out var value)
+                    ? TypedResults.Ok(value)
+                    : HandleFailure(result);
+    }
+
+    public static Results<Ok<TView>, ProblemHttpResult> HandleResult<TModel, TView>(Result<TModel> result, Func<TModel, TView> mapper)
+        where TModel : class
+    {
+        return result.IsSuccess(out var value)
+                    ? TypedResults.Ok(mapper(value))
+                    : HandleFailure(result);
+    }
+
     public static ActionResult<TView> HandleResult<TModel, TView>(this ControllerBase controller, Result<TModel> result, Func<TModel, TView> mapper)
         where TModel : class
     {
         return result.IsSuccess(out var value)
                     ? mapper(value)
                     : HandleFailure(controller, result);
+    }
+    private static ProblemHttpResult HandleFailure(LightResults.IResult result)
+    {
+        var isError = result.IsFailure(out var error);
+
+        if (error is NotFoundError)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        else if (error is ConflictError)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status409Conflict);
+        }
+        else if (error is BadGatewayError)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status502BadGateway);
+        }
+        else if (error is BadRequestError)
+        {
+            return TypedResults.Problem(ToValidationProblem(result).ProblemDetails);
+        }
+        else throw new NotImplementedException($"Unhandled error type {error.GetType()}");
+    }
+
+    private static ValidationProblem ToValidationProblem(LightResults.IResult result)
+    {
+        var errors = new Dictionary<string, string[]>();
+        foreach (var error in result?.Errors?.FirstOrDefault()?.Metadata)
+        {
+            errors[error.Key] = error.Value as string[];
+        }
+       
+        return TypedResults.ValidationProblem(errors);
     }
 
     private static ActionResult HandleFailure(ControllerBase controller, LightResults.IResult result)
