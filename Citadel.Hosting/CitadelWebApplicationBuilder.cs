@@ -12,17 +12,17 @@ using Microsoft.AspNetCore.Mvc.Infrastructure;
 
 namespace Hosting;
 
-public static class DTWebApplicationBuilder
+public static class CitadelWebApplicationBuilder
 {
     /// <summary>
     /// Create the <see cref="WebApplication"/> instance
     /// </summary>
     public static void Create(
         string[] args,
-        DTWebApplicationOptions? options = null)
+        CitadelWebApplicationOptions? options = null)
     {
         WebApplication
-                .CreateBuilder(args)
+                .CreateSlimBuilder(args)
                 .WithSerilog()
                 .AddServices(options)
                 .Build()
@@ -30,7 +30,7 @@ public static class DTWebApplicationBuilder
                 .Run();
     }
 
-    internal static WebApplicationBuilder AddServices(this WebApplicationBuilder builder, DTWebApplicationOptions? dtOptions = null)
+    internal static WebApplicationBuilder AddServices(this WebApplicationBuilder builder, CitadelWebApplicationOptions? dtOptions = null)
     {
         builder.Services
             .AddOptions()
@@ -51,7 +51,7 @@ public static class DTWebApplicationBuilder
         return builder;
     }
 
-    internal static WebApplication Configure(this WebApplication app, DTWebApplicationOptions? dtOptions = null)
+    internal static WebApplication Configure(this WebApplication app, CitadelWebApplicationOptions? dtOptions = null)
     {
         if (!app.Environment.IsDevelopment())
         {
@@ -74,9 +74,9 @@ public static class DTWebApplicationBuilder
     }
 }
 
-public class DTWebApplicationOptions
+public class CitadelWebApplicationOptions
 {
-    public DTWebApplicationOptions()
+    public CitadelWebApplicationOptions()
     {
         MainAssembly = Assembly.GetCallingAssembly();
     }
