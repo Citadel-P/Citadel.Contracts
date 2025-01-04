@@ -6,7 +6,7 @@ namespace Hosting.OpenApi;
 
 public class ServerTransformer(IHttpContextAccessor httpContextAccessor) : IOpenApiDocumentTransformer
 {
-    public async Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {
         var httpRequest = httpContextAccessor?.HttpContext?.Request;
         if (httpRequest is not null)
@@ -19,5 +19,6 @@ public class ServerTransformer(IHttpContextAccessor httpContextAccessor) : IOpen
                     }
                 ];
         }
+        return Task.CompletedTask;
     }
 }
