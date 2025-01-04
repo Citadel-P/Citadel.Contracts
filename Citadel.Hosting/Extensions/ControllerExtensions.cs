@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using LightResults;
 using Hosting.Common.ErrorTypes;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc.ViewEngines;
 
 namespace Hosting.Extensions;
 
@@ -73,17 +72,23 @@ public static class ControllerExtensions
         {
             return TypedResults.Problem(ToValidationProblem(result).ProblemDetails);
         }
-        else throw new NotImplementedException($"Unhandled error type {error.GetType()}");
+        else throw new NotImplementedException($"Unhandled error type {error?.GetType()}");
     }
 
     private static ValidationProblem ToValidationProblem(LightResults.IResult result)
     {
         var errors = new Dictionary<string, string[]>();
-        foreach (var error in result?.Errors?.FirstOrDefault()?.Metadata)
+        foreach (var error in result?.Errors ?? [])
         {
-            errors[error.Key] = error.Value as string[];
+            foreach (var err in error.Metadata)
+            {
+                if (err.Value is string[] errs)
+                {
+                    errors[err.Key] = errs;
+                }
+            }
         }
-       
+
         return TypedResults.ValidationProblem(errors);
     }
 
