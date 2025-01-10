@@ -53,16 +53,12 @@ public static class CitadelWebApplicationBuilder
 
     internal static WebApplication Configure(this WebApplication app, CitadelWebApplicationOptions? dtOptions = null)
     {
-        if (!app.Environment.IsDevelopment())
+        if (app.Environment.IsDevelopment())
         {
-            app.UseHsts();
+            app.MapStaticAssets(); // for swagger
         }
 
-        app.UseHttpsRedirection();
-        app.UseStaticFiles();
-
         app.UseMiddleware<UnhandledExceptionMiddleware>();
-
         dtOptions?.Configure?.Invoke(app);
         return app;
     }

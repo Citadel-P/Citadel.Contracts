@@ -5,7 +5,7 @@ using Mediator;
 
 namespace Hosting.Common.Pipelines;
 
-public sealed class ValidatorBehaviour<TMessage, TResponse>(IValidator<TMessage> validator = null)
+public sealed class ValidatorBehaviour<TMessage, TResponse>(IValidator<TMessage>? validator = null)
     : IPipelineBehavior<TMessage, TResponse>
         where TMessage : notnull, IMessage
 {
@@ -43,7 +43,7 @@ public sealed class ValidatorBehaviour<TMessage, TResponse>(IValidator<TMessage>
                     
                     if (failMethod != null)
                     {
-                        return (TResponse)failMethod.Invoke(null, [error]);
+                        return (TResponse)failMethod.Invoke(null, [error])!;
                     }
                     else
                     {

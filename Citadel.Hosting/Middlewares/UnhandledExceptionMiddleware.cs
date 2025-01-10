@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Hosting.Middlewares;
 
@@ -55,8 +57,16 @@ internal sealed class UnhandledExceptionMiddleware(RequestDelegate next)
         }
 
         await context.Response.WriteAsJsonAsync(problem,
-                                                options: null,
+                                                type: typeof(ProblemDetails),
+                                                context: ProblemDetailsSerializerContext.Default,
                                                 contentType: Constants.Api.ProblemContentType,
                                                 cancellationToken: context.RequestAborted);
     }
+}
+
+
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Default)]
+[JsonSerializable(typeof(ProblemDetails))]
+public partial class ProblemDetailsSerializerContext : JsonSerializerContext
+{
 }
