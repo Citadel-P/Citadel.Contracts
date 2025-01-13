@@ -14,7 +14,7 @@ public static class SwaggerUIOptionsExtension
             options.DisplayRequestDuration();
             options.EnableTryItOutByDefault();
             options.EnablePersistAuthorization();
-            options.InjectStylesheet("../../swagger-ui/custom.css");
+            options.InjectStylesheet("../swagger-ui/custom.css");
         }
     }
 }

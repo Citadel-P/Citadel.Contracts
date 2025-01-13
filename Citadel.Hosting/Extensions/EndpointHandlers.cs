@@ -57,6 +57,11 @@ public static class EndpointHandlers
         var errors = new Dictionary<string, string[]>();
         foreach (var error in result?.Errors ?? [])
         {
+            if (error.Metadata.Count == 0)
+            {
+                errors["0"] = [error.Message];
+                break;
+            }
             foreach (var err in error.Metadata)
             {
                 if (err.Value is string[] errs)

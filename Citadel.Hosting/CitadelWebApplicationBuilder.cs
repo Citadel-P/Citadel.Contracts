@@ -46,7 +46,6 @@ public static class CitadelWebApplicationBuilder
             .AddHttpContextAccessor()
             .AddSingleton<ProblemDetailsFactory, DefaultProblemDetailsFactory>();
 
-        
         dtOptions?.WithServices?.Invoke(builder);
         return builder;
     }
@@ -55,7 +54,7 @@ public static class CitadelWebApplicationBuilder
     {
         if (app.Environment.IsDevelopment())
         {
-            app.MapStaticAssets(); // for swagger
+            app.UseStaticFiles(); // for swagger
         }
 
         app.UseMiddleware<UnhandledExceptionMiddleware>();
