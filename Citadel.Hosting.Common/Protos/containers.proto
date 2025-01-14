@@ -1,0 +1,119 @@
+syntax = "proto3";
+
+package gcontainers;
+
+service gContainers {
+  rpc ContainersInfo (ContainersInfoMessage) returns (ContainersInfoReply);
+  rpc ContainerEvent (ContainerEventMessage) returns (ContainerEventReply);
+  rpc ContainerLogs (ContainerLogMessage) returns (ContainerLogReply);
+  rpc SystemInfo (SystemInfoMessage) returns (SystemInfoReply);
+}
+
+message ContainerEventMessage {
+    string id = 1;
+    string action = 2; 
+    string containerId = 3; 
+    ContainerInfo containerInfo = 4;
+}
+
+message SystemInfoMessage {
+    string id = 1;
+    sint64 created = 2; 
+    double memoryUsage = 3;
+    double cpuUsage = 4;
+    double rxBytes = 5;
+    double txBytes = 6;
+    int32 networksCount = 7; 
+    int32 volumesCount = 8;
+    string agentVersion= 9;
+    sint64 containers = 10;
+    sint64 containersRunning = 11; 
+    sint64 containersPaused = 12;
+    sint64 containersStopped = 13;
+    sint64 images = 14;
+    string driver = 15;
+    string operatingSystem = 16; 
+    string osVersion = 17;
+    string osType = 18;
+    string architecture = 19; 
+    sint64 ncpu = 20;
+    sint64 memTotal = 21;
+    string serverVersion = 22; 
+    SwarmInfo swarmInfo = 23;
+}
+
+message SwarmInfo {
+    string NodeID = 1;
+    string NodeAddr = 2;
+    string LocalNodeState = 3;
+    bool ControlAvailable = 4;
+    string Error = 5;
+    repeated SwarmPeer RemoteManagers = 6;
+    sint64 Nodes = 7;
+    sint64 Managers = 8;
+}
+
+message SwarmPeer {
+    string nodeID = 1;
+    string addr = 2;
+}
+
+message ContainerEventReply {
+
+}
+
+message ContainerLogReply {
+
+}
+
+message SystemInfoReply {
+
+}
+
+message ContainerLogMessage {
+    string containerId = 1; 
+    string MessageId = 2;
+    repeated string messages = 3;
+    string id = 4;
+}
+
+message ContainersInfoMessage {
+  string id = 1;
+  uint32 created = 2;
+  repeated ContainerInfo containersInfo = 3;
+}
+
+message ContainerInfo {
+	string id = 1;
+    string image = 2; 
+    string imageID = 3;
+    string command = 4; 
+    int32 created = 5;
+    sint64 sizeRw = 6;
+    string status = 7;
+    string state = 8;
+    sint64 sizeRootFs = 9;
+    repeated string names = 10;
+    repeated Port Ports = 11;
+    ContainerStat containerStatMessage = 12;
+    map<string, string> labels = 13;
+}
+
+message Port {
+    string iP = 1;
+    int32 privatePort = 2;
+    int32 publicPort = 3;
+    string type = 4;
+}
+
+message ContainerStat {
+    double memoryUsage = 1;
+    double cpuUsage = 2;
+    double memoryLimit = 3;
+    int64 rxBytes = 4;
+    int64 txBytes = 5;
+}
+
+message ContainersInfoReply {
+  
+}
