@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package gplatform;
+
+service gPlatform {
+  rpc SystemInfo (SystemInfoMessage) returns (SystemInfoReply);
+}
+
+message SystemInfoMessage {
+    string id = 1;
+    sint64 created = 2; 
+    double memoryUsage = 3;
+    double cpuUsage = 4;
+    double rxBytes = 5;
+    double txBytes = 6;
+    int32 networksCount = 7; 
+    int32 volumesCount = 8;
+    string agentVersion= 9;
+    sint64 containers = 10;
+    sint64 containersRunning = 11; 
+    sint64 containersPaused = 12;
+    sint64 containersStopped = 13;
+    sint64 images = 14;
+    string driver = 15;
+    string operatingSystem = 16; 
+    string osVersion = 17;
+    string osType = 18;
+    string architecture = 19; 
+    sint64 ncpu = 20;
+    sint64 memTotal = 21;
+    string serverVersion = 22; 
+    SwarmInfoMessage swarmInfo = 23;
+}
+
+message SwarmInfoMessage {
+    string NodeID = 1;
+    string NodeAddr = 2;
+    string LocalNodeState = 3;
+    bool ControlAvailable = 4;
+    string Error = 5;
+    repeated SwarmPeerMessage RemoteManagers = 6;
+    sint64 Nodes = 7;
+    sint64 Managers = 8;
+}
+
+message SwarmPeerMessage {
+    string nodeID = 1;
+    string addr = 2;
+}
+
+
+message SystemInfoReply {
+
+}
