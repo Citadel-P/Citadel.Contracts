@@ -33,12 +33,12 @@ message ContainerInfoMessage {
     string image = 2; 
     string imageID = 3;
     string command = 4; 
-    int32 created = 5;
+    int64 created = 5;
     sint64 sizeRw = 6;
     string status = 7;
     string state = 8;
     sint64 sizeRootFs = 9;
-    repeated string names = 10;
+    string name = 10;
     repeated PortMessage Ports = 11;
     ContainerStatMessage containerStatMessage = 12;
     map<string, string> labels = 13;
