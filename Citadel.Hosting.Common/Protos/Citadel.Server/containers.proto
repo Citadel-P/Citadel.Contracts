@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package gcontainers;
+package citadel.server.gcontainers;
 
 service gContainers {
   rpc ContainersInfo (ContainersInfoMessage) returns (ContainersInfoReply);

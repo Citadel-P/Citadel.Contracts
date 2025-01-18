@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package gplatform;
+package citadel.server.gplatform;
 
 service gPlatform {
   rpc SystemInfo (SystemInfoMessage) returns (SystemInfoReply);
