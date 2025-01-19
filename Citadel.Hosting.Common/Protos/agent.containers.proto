@@ -1,0 +1,52 @@
+syntax = "proto3";
+import "google/protobuf/wrappers.proto";
+import "common/containers.proto";
+package agent.server.containers;
+
+service Containers {
+  rpc ListContainers (ContainersListMessage) returns (ContainersListReply);
+  rpc StreamContainerLogs (StreamLogsMessage) returns (StreamLogsReply);
+  rpc StartContainers(ContainersId) returns (ContainersActionReply);
+  rpc StopContainers(ContainersId) returns (ContainersActionReply);
+  rpc PauseContainers(ContainersId) returns (ContainersActionReply);
+  rpc UnpauseContainers(ContainersId) returns (ContainersActionReply);
+  rpc RestartContainers(ContainersId) returns (ContainersActionReply);
+  rpc DeleteContainers(ContainersId) returns (ContainersActionReply);
+}
+
+message ContainersListMessage {
+    google.protobuf.BoolValue all = 1;
+    google.protobuf.Int32Value limit= 2; 
+    google.protobuf.BoolValue size = 3;
+    map<string, OptionChain> filters = 4;
+}
+
+message StreamLogsMessage {
+    string containerId = 1;
+    string requestId = 2;
+    RequestedLogAction requestedLogAction = 3;
+}
+
+message ContainersId {
+    repeated string ids = 1;
+}
+
+message ContainersActionReply {
+}
+
+message OptionChain {
+    map<string, bool> options = 1;
+}
+
+enum RequestedLogAction {
+    START = 0;
+    STOP = 1;
+}
+
+message StreamLogsReply {
+    string jobId = 1;
+}
+
+message ContainersListReply {
+    repeated citadel.common.ContainerMessage containers = 1;
+}

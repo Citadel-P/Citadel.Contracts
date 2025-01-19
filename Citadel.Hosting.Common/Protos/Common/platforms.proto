@@ -1,10 +1,5 @@
 syntax = "proto3";
-
-package citadel.server.gplatform;
-
-service gPlatform {
-  rpc SystemInfo (SystemInfoMessage) returns (SystemInfoReply);
-}
+package citadel.common;
 
 message SystemInfoMessage {
     string id = 1;
@@ -46,9 +41,4 @@ message SwarmInfoMessage {
 message SwarmPeerMessage {
     string nodeID = 1;
     string addr = 2;
-}
-
-
-message SystemInfoReply {
-
 }

@@ -1,0 +1,11 @@
+syntax = "proto3";
+import "google/protobuf/wrappers.proto";
+import "common/platforms.proto";
+package agent.server.containers;
+
+service gPlatform {
+	rpc SystemInfo (citadel.common.SystemInfoMessage) returns (SystemInfoReply); 
+}
+
+message SystemInfoReply {
+}
