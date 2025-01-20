@@ -1,7 +1,8 @@
 syntax = "proto3";
 import "common/platforms.proto";
-package citadel.server.gplatform;
 import "google/protobuf/empty.proto";
+
+package citadel.server.gPlatform;
 
 service gPlatform {
   rpc SystemInfo (google.protobuf.Empty) returns (citadel.common.SystemInfoMessage);

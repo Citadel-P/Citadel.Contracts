@@ -2,7 +2,8 @@ syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
 import "common/platforms.proto";
-package agent.server.containers;
+
+package agent.server.gPlatform;
 
 service gPlatform {
 	rpc SystemInfo (google.protobuf.Empty) returns (citadel.common.SystemInfoMessage); 
