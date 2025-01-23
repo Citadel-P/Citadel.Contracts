@@ -1,17 +1,18 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
+import "google/protobuf/empty.proto";
 import "common/containers.proto";
 package agent.server.containers;
 
 service Containers {
   rpc ListContainers (ContainersListMessage) returns (ContainersListReply);
   rpc StreamContainerLogs (StreamLogsMessage) returns (StreamLogsReply);
-  rpc StartContainers(ContainersId) returns (ContainersActionReply);
-  rpc StopContainers(ContainersId) returns (ContainersActionReply);
-  rpc PauseContainers(ContainersId) returns (ContainersActionReply);
-  rpc UnpauseContainers(ContainersId) returns (ContainersActionReply);
-  rpc RestartContainers(ContainersId) returns (ContainersActionReply);
-  rpc DeleteContainers(ContainersId) returns (ContainersActionReply);
+  rpc StartContainers(ContainersId) returns (google.protobuf.Empty);
+  rpc StopContainers(ContainersId) returns (google.protobuf.Empty);
+  rpc PauseContainers(ContainersId) returns (google.protobuf.Empty);
+  rpc UnpauseContainers(ContainersId) returns (google.protobuf.Empty);
+  rpc RestartContainers(ContainersId) returns (google.protobuf.Empty);
+  rpc DeleteContainers(ContainersId) returns (google.protobuf.Empty);
 }
 
 message ContainersListMessage {

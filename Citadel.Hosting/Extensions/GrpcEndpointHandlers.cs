@@ -9,11 +9,11 @@ namespace Hosting.Extensions;
 
 public static class GrpcEndpointHandlers
 {
-    public static T? HandleResultForNoContent<T>(Result result) where T : class
+    public static Empty? HandleResultForNoContent<T>(Result result) where T : class
     {
         if (result.IsSuccess())
         {
-            return default;
+            return new Empty();
         }
         else
         {
