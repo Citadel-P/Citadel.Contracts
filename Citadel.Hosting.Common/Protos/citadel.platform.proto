@@ -5,5 +5,6 @@ import "google/protobuf/empty.proto";
 package citadel.server.gPlatform;
 
 service gPlatform {
-  rpc SystemInfo (google.protobuf.Empty) returns (citadel.common.SystemInfoMessage);
+  rpc GetSystemInfo (google.protobuf.Empty) returns (citadel.common.SystemInfoMessage);
+  rpc PushSystemInfo (citadel.common.SystemInfoMessage) returns (google.protobuf.Empty);
 }
