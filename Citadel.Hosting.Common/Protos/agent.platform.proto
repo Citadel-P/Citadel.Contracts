@@ -6,5 +6,5 @@ import "common/platforms.proto";
 package agent.server.gPlatform;
 
 service gPlatform {
-  rpc GetSystemInfo (google.protobuf.Empty) returns (stream citadel.common.SystemInfoMessage);
+  rpc GetSystemInfo (google.protobuf.Empty) returns (citadel.common.SystemInfoMessage);
 }
