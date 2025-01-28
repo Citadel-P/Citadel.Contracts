@@ -49,7 +49,7 @@ internal sealed class UnhandledExceptionMiddleware(RequestDelegate next)
         context.Response.Clear();
         context.Response.StatusCode = statusCode;
 
-        var problem = problemFactory.CreateProblemDetails(context, context.Response.StatusCode);
+        var problem = problemFactory.CreateProblemDetails(context, context.Response.StatusCode, detail: ex.Message);
 
         if (context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment())
         {

@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Hosting.Converters;
 
-internal sealed class DatetimeOffsetConverter : JsonConverter<DateTimeOffset>
+public sealed class DatetimeOffsetConverter : JsonConverter<DateTimeOffset>
 {
     public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {

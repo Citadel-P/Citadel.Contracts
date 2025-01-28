@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Hosting.Converters;
 
-internal sealed class DatetimeConverter : JsonConverter<DateTime>
+public sealed class DatetimeConverter : JsonConverter<DateTime>
 {
     public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {

@@ -42,7 +42,6 @@ public static class CitadelWebApplicationBuilder
                 cfg.SerializerOptions.Converters.Add(new DatetimeOffsetConverter());
                 cfg.SerializerOptions.Converters.Add(new DatetimeConverter());
             })
-            .AddProblemDetails()
             .AddHttpContextAccessor()
             .AddSingleton<ProblemDetailsFactory, DefaultProblemDetailsFactory>();
 
