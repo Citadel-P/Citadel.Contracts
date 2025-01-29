@@ -5,16 +5,10 @@ import "common/containers.proto";
 package citadel.server.gcontainers;
 
 service gContainers {
-  rpc ContainerEvent (ContainerEventMessage) returns (ContainerEventReply);
   rpc ContainerLogs (ContainerLogMessage) returns (ContainerLogReply);
 }
 
-message ContainerEventMessage {
-    string id = 1;
-    string action = 2; 
-    string containerId = 3; 
-    citadel.common.ContainerMessage container = 4;
-}
+
 
 message ContainerLogMessage {
     string containerId = 1; 

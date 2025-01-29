@@ -13,6 +13,8 @@ service Containers {
   rpc UnpauseContainers(ContainersId) returns (google.protobuf.Empty);
   rpc RestartContainers(ContainersId) returns (google.protobuf.Empty);
   rpc DeleteContainers(ContainersId) returns (google.protobuf.Empty);
+
+  rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventMessage);
 }
 
 message ContainersListMessage {
@@ -20,6 +22,14 @@ message ContainersListMessage {
     google.protobuf.Int32Value limit= 2; 
     google.protobuf.BoolValue size = 3;
     map<string, OptionChain> filters = 4;
+}
+
+message DaemonEventMessage {
+    string id = 1;
+    string action = 2; 
+    string containerId = 3;
+    EventMessageType eventMessageType = 4;
+    citadel.common.ContainerMessage container = 5;
 }
 
 message StreamLogsMessage {
@@ -37,6 +47,20 @@ message ContainersActionReply {
 
 message OptionChain {
     map<string, bool> options = 1;
+}
+
+enum EventMessageType {
+     Builder = 0;
+     Config = 1;
+     Container = 2;
+     Daemon = 3;
+     Image = 4;
+     Network = 5;
+     Node = 6;
+     Plugin = 7;
+     Secret = 8;
+     Service = 9;
+     Volume = 10;
 }
 
 enum RequestedLogAction {
