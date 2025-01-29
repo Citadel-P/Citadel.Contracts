@@ -56,9 +56,9 @@ public static class GrpcEndpointHandlers
         {
             r.Code = 400;
             r.Message = "Bad request";
-            r.Details.Add(Any.Pack(new Google.Rpc.BadRequest
+            r.Details.Add(Any.Pack(new BadRequest
             {
-                FieldViolations = { GetValidationErros(result) }
+                FieldViolations = { GetValidationErrors(result) }
             }));
         }
         else
@@ -70,7 +70,7 @@ public static class GrpcEndpointHandlers
         throw r.ToRpcException();
     }
 
-    private static RepeatedField<BadRequest.Types.FieldViolation> GetValidationErros(IResult errors)
+    private static RepeatedField<BadRequest.Types.FieldViolation> GetValidationErrors(IResult errors)
     {
         var result = new RepeatedField<BadRequest.Types.FieldViolation>();
         foreach (var error in errors?.Errors ?? [])

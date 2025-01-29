@@ -1,4 +1,6 @@
 syntax = "proto3";
+import "google/protobuf/wrappers.proto";
+
 package citadel.common;
 
 message ContainerMessage {
@@ -18,10 +20,10 @@ message ContainerMessage {
 }
 
 message PortMessage {
-    string iP = 1;
-    int32 privatePort = 2;
-    int32 publicPort = 3;
-    string type = 4;
+    google.protobuf.StringValue iP = 1;
+    google.protobuf.Int32Value privatePort = 2;
+    google.protobuf.Int32Value publicPort = 3;
+    google.protobuf.StringValue type = 4;
 }
 
 message ContainerStatMessage {

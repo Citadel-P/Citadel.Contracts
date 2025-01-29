@@ -1,10 +1,10 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
+import "common/containers.proto";
 
 package citadel.server.gcontainers;
 
 service gContainers {
-  rpc ContainersInfo (ContainersInfoMessage) returns (ContainersInfoReply);
   rpc ContainerEvent (ContainerEventMessage) returns (ContainerEventReply);
   rpc ContainerLogs (ContainerLogMessage) returns (ContainerLogReply);
 }
@@ -13,7 +13,7 @@ message ContainerEventMessage {
     string id = 1;
     string action = 2; 
     string containerId = 3; 
-    ContainerInfoMessage containerInfo = 4;
+    citadel.common.ContainerMessage container = 4;
 }
 
 message ContainerLogMessage {
@@ -21,43 +21,6 @@ message ContainerLogMessage {
     string requestId = 2;
     repeated string messages = 3;
     string id = 4;
-}
-
-message ContainersInfoMessage {
-  string id = 1;
-  sfixed64 created = 2;
-  repeated ContainerInfoMessage containersInfo = 3;
-}
-
-message ContainerInfoMessage {
-	string id = 1;
-    string image = 2; 
-    string imageID = 3;
-    string command = 4; 
-    int64 created = 5;
-    sint64 sizeRw = 6;
-    string status = 7;
-    string state = 8;
-    sint64 sizeRootFs = 9;
-    string name = 10;
-    repeated PortMessage Ports = 11;
-    ContainerStatMessage containerStatMessage = 12;
-    map<string, string> labels = 13;
-}
-
-message PortMessage {
-    google.protobuf.StringValue iP = 1;
-    google.protobuf.Int32Value privatePort = 2;
-    google.protobuf.Int32Value publicPort = 3;
-    google.protobuf.StringValue type = 4;
-}
-
-message ContainerStatMessage {
-    double memoryUsage = 1;
-    double cpuUsage = 2;
-    double memoryLimit = 3;
-    int64 rxBytes = 4;
-    int64 txBytes = 5;
 }
 
 message ContainersInfoReply {

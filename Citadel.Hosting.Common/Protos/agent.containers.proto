@@ -49,5 +49,7 @@ message StreamLogsReply {
 }
 
 message ContainersListReply {
-    repeated citadel.common.ContainerMessage containers = 1;
+    string id = 1;
+    sfixed64 created = 2;
+    repeated citadel.common.ContainerMessage containers = 3;
 }
