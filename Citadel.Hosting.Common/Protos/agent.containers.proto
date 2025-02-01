@@ -37,10 +37,7 @@ message DaemonEventReply {
 }
 
 message ContainerLogReply {
-    string containerId = 1; 
-    string requestId = 2;
-    repeated string messages = 3;
-    string id = 4;
+    string message = 1;
 }
 
 message StreamLogsMessage {
