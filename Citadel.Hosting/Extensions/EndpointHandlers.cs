@@ -49,7 +49,11 @@ public static class EndpointHandlers
         {
             return TypedResults.Problem(ToValidationProblem(result).ProblemDetails);
         }
-        else throw new NotImplementedException($"Unhandled error type {error?.GetType()}");
+        else if (error is ClientRpcException)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        else return TypedResults.Problem($"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
     }
 
     private static ValidationProblem ToValidationProblem(LightResults.IResult result)
