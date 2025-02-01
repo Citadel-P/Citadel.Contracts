@@ -6,7 +6,6 @@ package agent.server.containers;
 
 service Containers {
   rpc ListContainers (ContainersListMessage) returns (ContainersListReply);
-  rpc StreamContainerLogs (StreamLogsMessage) returns (StreamLogsReply);
   rpc StartContainers(ContainersId) returns (google.protobuf.Empty);
   rpc StopContainers(ContainersId) returns (google.protobuf.Empty);
   rpc PauseContainers(ContainersId) returns (google.protobuf.Empty);
@@ -15,6 +14,7 @@ service Containers {
   rpc DeleteContainers(ContainersId) returns (google.protobuf.Empty);
 
   rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventMessage);
+  rpc StreamContainerLogs (google.protobuf.Empty) returns (stream ContainerLogMessage);
 }
 
 message ContainersListMessage {
@@ -30,6 +30,13 @@ message DaemonEventMessage {
     string containerId = 3;
     EventMessageType eventMessageType = 4;
     citadel.common.ContainerMessage container = 5;
+}
+
+message ContainerLogMessage {
+    string containerId = 1; 
+    string requestId = 2;
+    repeated string messages = 3;
+    string id = 4;
 }
 
 message StreamLogsMessage {
@@ -66,10 +73,6 @@ enum EventMessageType {
 enum RequestedLogAction {
     START = 0;
     STOP = 1;
-}
-
-message StreamLogsReply {
-    string jobId = 1;
 }
 
 message ContainersListReply {

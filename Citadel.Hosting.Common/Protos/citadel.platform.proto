@@ -1,8 +1,0 @@
-syntax = "proto3";
-import "common/platforms.proto";
-import "google/protobuf/empty.proto";
-
-package citadel.server.gPlatform;
-
-service gPlatform {
-}
