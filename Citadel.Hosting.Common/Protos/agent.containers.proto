@@ -37,7 +37,8 @@ message DaemonEventReply {
 }
 
 message ContainerLogReply {
-    string message = 1;
+    string containerId = 1;
+    string log = 2;
 }
 
 message StreamLogsMessage {
