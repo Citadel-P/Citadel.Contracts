@@ -44,6 +44,8 @@ internal sealed class UnhandledExceptionMiddleware(RequestDelegate next)
 
     private static async Task WrightResponse(HttpContext context, int statusCode, Exception ex)
     {
+        if (statusCode == 499) return;
+
         var problemFactory = context.RequestServices.GetRequiredService<ProblemDetailsFactory>();
 
         context.Response.Clear();
