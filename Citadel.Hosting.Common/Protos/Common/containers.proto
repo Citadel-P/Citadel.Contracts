@@ -37,21 +37,21 @@ message ContainerStatMessage {
 message ContainerInspectReply {
     string id = 1;
     string created = 2;
-    string path = 3;
+    google.protobuf.StringValue path = 3;
     repeated string args = 4;
     ContainerState state = 5;
-    string image = 6;
-    string resolvConfPath = 7;
-    string hostnamePath = 8;
-    string hostsPath = 9;
-    string logPath = 10;
-    string name = 11;
+    google.protobuf.StringValue image = 6;
+    google.protobuf.StringValue resolvConfPath = 7;
+    google.protobuf.StringValue hostnamePath = 8;
+    google.protobuf.StringValue hostsPath = 9;
+    google.protobuf.StringValue logPath = 10;
+    google.protobuf.StringValue name = 11;
     google.protobuf.Int32Value restartCount = 12;
     google.protobuf.StringValue driver = 13;
-    string platform = 14;
-    string mountLabel = 15;
-    string processLabel = 16;
-    string appArmorProfile = 17;
+    google.protobuf.StringValue platform = 14;
+    google.protobuf.StringValue mountLabel = 15;
+    google.protobuf.StringValue processLabel = 16;
+    google.protobuf.StringValue appArmorProfile = 17;
     repeated string execIDs = 18;
     HostConfig hostConfig = 19;
     GraphDriverData graphDriver = 20;
@@ -64,22 +64,22 @@ message ContainerInspectReply {
 
 message NetworkSettings {
     string bridge = 1;
-    string sandboxID = 2;
+    google.protobuf.StringValue sandboxID = 2;
     google.protobuf.BoolValue hairpinMode = 3;
     string linkLocalIPv6Address = 4;
     google.protobuf.Int64Value linkLocalIPv6PrefixLen = 5;
-    PortMap ports = 6;
-    string sandboxKey = 7;
+    repeated MapFieldPortBinding ports = 6;
+    google.protobuf.StringValue sandboxKey = 7;
     repeated Address SecondaryIPAddresses = 8;
     repeated Address SecondaryIPv6Addresses = 9;
-    string endpointID = 10;
-    string gateway = 11;
-    string globalIPv6Address = 12;
+    google.protobuf.StringValue endpointID = 10;
+    google.protobuf.StringValue gateway = 11;
+    google.protobuf.StringValue globalIPv6Address = 12;
     google.protobuf.Int64Value globalIPv6PrefixLen = 13;
-    string ipAddress = 14;
+    google.protobuf.StringValue ipAddress = 14;
     google.protobuf.Int64Value ipPrefixLen = 15;
-    string ipv6Gateway = 16;
-    string macAddress = 17;
+    google.protobuf.StringValue ipv6Gateway = 16;
+    google.protobuf.StringValue macAddress = 17;
     repeated MapFieldNetwork Networks = 18;
 
 }
@@ -90,33 +90,33 @@ message MapFieldNetwork {
 message EndpointSettings {
      EndpointIPAMConfig IPAMConfig = 1;
      repeated string links = 2;
-     string macAddress = 3;
+     google.protobuf.StringValue macAddress = 3;
      repeated string aliases = 4;
-     string networkID = 5;
-     string endpointID = 6;
-     string gateway = 7;
-     string ipAddress = 8;
+     google.protobuf.StringValue networkID = 5;
+     google.protobuf.StringValue endpointID = 6;
+     google.protobuf.StringValue gateway = 7;
+     google.protobuf.StringValue ipAddress = 8;
      google.protobuf.Int64Value ipPrefixLen = 9;
-     string ipv6Gateway = 10;
-     string globalIPv6Address = 11;
+     google.protobuf.StringValue ipv6Gateway = 10;
+     google.protobuf.StringValue globalIPv6Address = 11;
      google.protobuf.Int64Value globalIPv6PrefixLen = 12;
      map<string, string> driverOpts = 13;
      repeated string DNSNames = 14;
 }
 message EndpointIPAMConfig {
-    string ipv4Address = 1;
-    string ipv6Address = 2;
+    google.protobuf.StringValue ipv4Address = 1;
+    google.protobuf.StringValue ipv6Address = 2;
     repeated string linkLocalIPs = 3;
 
 }
 message Address {
-    string addr = 1;
+    google.protobuf.StringValue addr = 1;
     google.protobuf.Int64Value prefixLen = 2;
 }
 message ContainerConfig {
     string hostname = 1;
-    string domainname = 2;
-    string user = 3;
+    google.protobuf.StringValue domainname = 2;
+    google.protobuf.StringValue user = 3;
     google.protobuf.BoolValue attachStdin = 4;
     google.protobuf.BoolValue attachStdout = 5;
     google.protobuf.BoolValue attachStderr = 6;
@@ -131,98 +131,124 @@ message ContainerConfig {
     string workingDir = 16;
     repeated string entrypoint = 17;
     google.protobuf.BoolValue networkDisabled = 18;
-    string macAddress = 19;
+    google.protobuf.StringValue macAddress = 19;
     repeated string onBuild = 20;
     map<string, string> labels = 21;
 }
 message MountPoint {
-    MountType type = 1;
-    string name = 2;
-    string source = 3;
-    string destination = 4;
-    string driver = 5;
-    string mode = 6;
+    google.protobuf.StringValue type = 1;
+    google.protobuf.StringValue name = 2;
+    google.protobuf.StringValue source = 3;
+    google.protobuf.StringValue destination = 4;
+    google.protobuf.StringValue driver = 5;
+    google.protobuf.StringValue mode = 6;
     google.protobuf.BoolValue rW = 7;
-    string propagation = 8;
+    google.protobuf.StringValue propagation = 8;
 }
 message GraphDriverData {
-    string name = 1;
+    google.protobuf.StringValue name = 1;
     map<string, string> data = 2;
 }
 message HostConfig {
     repeated string binds = 1;
-    string containerIDFile = 2;
+    google.protobuf.StringValue containerIDFile = 2;
     LogConfig logConfig = 3;
-    string networkMode = 4;
-    PortMap portBindings = 5;
+    google.protobuf.StringValue networkMode = 4;
+    repeated MapFieldPortBinding portBindings = 5;
     RestartPolicy restartPolicy = 6;
     google.protobuf.BoolValue autoRemove = 7;
-    string volumeDriver = 8;
+    google.protobuf.StringValue volumeDriver = 8;
     repeated string volumesFrom = 9;
     repeated Mount mounts = 10;
-    repeated int64 consoleSize = 11;
+    repeated int32 consoleSize = 11;
     map<string, string> annotations = 12;
     repeated string capAdd = 13;
     repeated string capDrop = 14;
-    HostConfigCgroupnsMode cgroupnsMode = 15;
+    google.protobuf.StringValue cgroupnsMode = 15;
     repeated string dns = 16;
     repeated string dnsOptions = 17;
     repeated string dnsSearch = 18;
     repeated string extraHosts = 19;
     repeated string groupAdd = 20;
-    string ipcMode = 21;
-    string cgroup = 22;
+    google.protobuf.StringValue ipcMode = 21;
+    google.protobuf.StringValue cgroup = 22;
     repeated string links = 23;
     google.protobuf.Int32Value oomScoreAdj = 24;
-    string pidMode = 25;
+    google.protobuf.StringValue pidMode = 25;
     google.protobuf.BoolValue privileged = 26;
     google.protobuf.BoolValue publishAllPorts = 27;
     google.protobuf.BoolValue readonlyRootfs = 28;
     repeated string securityOpt = 29;
     map<string, string> storageOpt = 30;
     map<string, string> tmpfs = 31;
-    string uTSMode = 32;
-    string usernsMode = 33;
+    google.protobuf.StringValue uTSMode = 32;
+    google.protobuf.StringValue usernsMode = 33;
     int64 shmSize = 34;
     map<string, string> sysctls = 35;
-    string runtime = 36;
-    HostConfigIsolation isolation = 37;
-    string maskedPaths = 38;
-    string readonlyPaths = 39;
+    google.protobuf.StringValue runtime = 36;
+    google.protobuf.StringValue isolation = 37;
+    repeated string maskedPaths = 38;
+    repeated string readonlyPaths = 39;
+    google.protobuf.Int64Value memorySwap = 40;
+    google.protobuf.Int64Value memorySwappiness = 41;
+    google.protobuf.Int64Value nanoCpus = 42;
+    google.protobuf.Int64Value pidsLimit = 43;
+    google.protobuf.Int64Value memory = 44;
+    google.protobuf.Int64Value memoryReservation = 45;
+    google.protobuf.Int64Value IOMaximumBandwidth = 46;
+    google.protobuf.Int64Value cpuPeriod = 47;
+    google.protobuf.Int64Value cpuPercent = 48;
+    google.protobuf.Int64Value CpuCount = 49;
+    repeated Ulimits ulimits = 50;
+    google.protobuf.Int64Value kernelMemoryTCP = 51;
+}
+message Ulimits {
+    google.protobuf.StringValue name = 1;
+    google.protobuf.Int64Value soft = 2;
+    google.protobuf.Int64Value hard = 3;
 }
 message Mount {
-    string target = 1;
-    string source = 2;
-    MountType type = 3;
+    google.protobuf.StringValue target = 1;
+    google.protobuf.StringValue source = 2;
+    google.protobuf.StringValue type = 3;
     google.protobuf.BoolValue readOnly = 4;
-    string consistency = 5;
+    google.protobuf.StringValue consistency = 5;
     BindOptions bindOptions = 6;
+    VolumeOptions volumeOptions = 7;
+}
+message VolumeOptions {
+    google.protobuf.BoolValue noCopy = 1;
+    map<string, string> labels = 2;
+    DriverConfig driverConfig = 3;
+    google.protobuf.StringValue subpath = 4;
+}
+message DriverConfig {
+    google.protobuf.StringValue name = 1;
+    map<string, string> options = 2;
 }
 message BindOptions {
-   BindOptionsPropagation propagation = 1;
+   google.protobuf.StringValue propagation = 1;
    google.protobuf.BoolValue nonRecursive = 2;
    google.protobuf.BoolValue createMountpoint = 3;
    google.protobuf.BoolValue readOnlyNonRecursive = 4;
    google.protobuf.BoolValue readOnlyForceRecursive = 5;
 }
 message RestartPolicy {
-    RestartPolicyName Name = 1;
+    google.protobuf.StringValue Name = 1;
     google.protobuf.Int32Value maximumRetryCount = 2;
 }
-message PortMap {
-    repeated MapFieldPortBinding portBindings = 1;
-}
+
 message MapFieldPortBinding {
     string key = 1;
     repeated PortBinding value = 2;
 }
 message PortBinding {
-    string hostIP = 1;
-    string hostPort = 2;
+    google.protobuf.StringValue hostIP = 1;
+    google.protobuf.StringValue hostPort = 2;
 }
 message ContainerState {
 
-    containerStateStatus status = 1;
+    string status = 1;
     google.protobuf.BoolValue running = 2;
     google.protobuf.BoolValue paused = 3;
     google.protobuf.BoolValue restarting = 4;
@@ -236,62 +262,12 @@ message ContainerState {
     Health health = 12;
 }
 message LogConfig {
-    LogConfigType type = 1;
+    google.protobuf.StringValue type = 1;
     map<string, string> config = 2;
 }
 message Health {
-    HealthStatus status = 1;
+    google.protobuf.StringValue status = 1;
     google.protobuf.Int32Value failingStreak = 2;
-}
-
-enum HostConfigCgroupnsMode {
-    Private = 0;
-    Host = 1;
-}
-enum BindOptionsPropagation {
-    PRIVATE = 0;
-    Rprivate = 1;
-    Shared = 2;
-    Rshared = 3;
-    Slave = 4;
-    Rslave = 5;
-}
-enum MountType {
-    BIND = 0;
-    VOLUME = 1;
-    TMPFS = 2;
-    Npipe = 3;
-    Cluster = 4;
-}
-enum RestartPolicyName {
-    Empty = 0;
-    No = 1;
-    Always = 2;
-    UnlessStopped = 3;
-    OnFailure = 4;
-}
-enum LogConfigType {
-    JsonFile = 0;
-    Syslog = 1;
-    Journald = 2;
-    Gelf = 3;
-    Fluentd = 4;
-    Awslogs = 5;
-    Splunk = 6;
-    Etwlogs = 7;
-    None = 8;
-}
-
-enum HealthStatus {
-    NONE = 0;
-    Starting = 1;
-    Healthy = 2;
-    Unhealthy = 3;
-}
-enum HostConfigIsolation {
-    Default = 0;
-    Process = 1;
-    Hyperv = 2;
 }
 enum containerStateStatus {
     CREATED = 0;
