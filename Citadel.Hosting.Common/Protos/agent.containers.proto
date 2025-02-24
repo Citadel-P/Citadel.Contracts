@@ -12,6 +12,7 @@ service Containers {
   rpc UnpauseContainers(ContainersId) returns (google.protobuf.Empty);
   rpc RestartContainers(ContainersId) returns (google.protobuf.Empty);
   rpc DeleteContainers(ContainersId) returns (google.protobuf.Empty);
+  rpc InspectContainer(InspectContainerRequest) returns (citadel.common.ContainerInspectReply);
 
   rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventReply);
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogReply);
@@ -25,6 +26,10 @@ message ContainersListMessage {
 }
 
 message ContainerLogRequest {
+    string containerId = 1;
+}
+
+message InspectContainerRequest {
     string containerId = 1;
 }
 
