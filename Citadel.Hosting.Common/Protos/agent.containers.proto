@@ -83,5 +83,5 @@ enum RequestedLogAction {
 }
 
 message ContainersListReply {
-    repeated citadel.common.ContainerMessage containers = 3;
+    repeated citadel.common.ContainerMessage containers = 1;
 }
