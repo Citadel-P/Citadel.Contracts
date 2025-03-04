@@ -8,22 +8,24 @@ public sealed class AddCookieOperationTransformer : IOpenApiOperationTransformer
 {
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
-        if (context.Description.ActionDescriptor.EndpointMetadata.FirstOrDefault(s => s.GetType() == typeof(WithCookieAttribute)) is not WithCookieAttribute cookieAttribute)
-            return Task.CompletedTask;
+        var cookies = context.Description.ActionDescriptor.EndpointMetadata.Where(s => s.GetType() == typeof(WithCookieAttribute));
+        if (!cookies.Any()) return Task.CompletedTask;
 
         operation.Parameters ??= [];
-
-        operation.Parameters.Add(new OpenApiParameter
+        foreach (var cookieAttribute in cookies.Cast<WithCookieAttribute>())
         {
-            Name = cookieAttribute.CookieName,
-            In = ParameterLocation.Cookie,
-            Description = cookieAttribute.Description,
-            Required = cookieAttribute.Required,
-            Schema = new OpenApiSchema
+            operation.Parameters.Add(new OpenApiParameter
             {
-                Type = "string"
-            }
-        });
+                Name = cookieAttribute.CookieName,
+                In = ParameterLocation.Cookie,
+                Description = cookieAttribute.Description,
+                Required = cookieAttribute.Required,
+                Schema = new OpenApiSchema
+                {
+                    Type = "string"
+                }
+            });
+        }
 
         return Task.CompletedTask;
     }
