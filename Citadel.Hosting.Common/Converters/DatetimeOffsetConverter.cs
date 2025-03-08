@@ -1,7 +1,7 @@
 ﻿using System.Text.Json.Serialization;
 using System.Text.Json;
 
-namespace Hosting.Converters;
+namespace Hosting.Common.Converters;
 
 public sealed class DatetimeOffsetConverter : JsonConverter<DateTimeOffset>
 {
