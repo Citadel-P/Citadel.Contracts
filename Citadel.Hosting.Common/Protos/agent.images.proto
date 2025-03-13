@@ -6,6 +6,7 @@ package agent.server.images;
 
 service Images {
 	rpc GetAll (ListImagesMessage) returns (ImageListReply);
+	rpc PullImage(google.protobuf.Empty) returns (google.protobuf.Empty);
 }
 
 message ListImagesMessage {
