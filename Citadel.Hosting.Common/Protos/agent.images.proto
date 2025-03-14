@@ -40,12 +40,12 @@ message PullImageMessage {
 }
 
 message PullImageReply {
-	string stream = 1;
-	string status = 2;
-	string progressMessage = 3;
-	string id = 4;
-	string from = 5;
-	string errorMessage = 6;
+	google.protobuf.StringValue stream = 1;
+	google.protobuf.StringValue status = 2;
+	google.protobuf.StringValue progressMessage = 3;
+	google.protobuf.StringValue id = 4;
+	google.protobuf.StringValue from = 5;
+	google.protobuf.StringValue errorMessage = 6;
 	JSONProgressReply progress = 7;
 	JSONErrorReply error = 8;
 }
