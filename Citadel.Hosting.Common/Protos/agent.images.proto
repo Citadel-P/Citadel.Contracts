@@ -6,6 +6,7 @@ package agent.server.images;
 
 service Images {
 	rpc GetAll (ListImagesMessage) returns (ImageListReply);
+	rpc Delete (DeleteImagesMessage) returns (DeleteImagesReply);
 
 	rpc PullImage(PullImageMessage) returns (stream PullImageReply);
 }
@@ -60,4 +61,18 @@ message JSONProgressReply {
 message JSONErrorReply {
 	google.protobuf.Int64Value code = 1;
 	google.protobuf.StringValue message = 2;
+}
+
+message DeleteImagesMessage {
+	repeated string ids = 1;
+	bool force = 2;
+	bool noprune = 3;
+}
+
+message DeleteImagesReply {
+	repeated DeleteImagesReplyItem replies = 1;
+}
+
+message DeleteImagesReplyItem {
+	map<string, string> result = 1;
 }
