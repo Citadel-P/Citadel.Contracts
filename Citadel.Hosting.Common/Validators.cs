@@ -7,7 +7,7 @@ public static partial class Validators
     private const int idMinLength = 3;
     private const int idMaxLength = 24;
     private const int hashIdMinLength = 12;
-    private const int hashIdMaxLength = 64;
+    private const int hashIdMaxLength = 71;
     private const string hashIdRegex = "^[a-z0-9:]+$";
     private const string identifierRegex = "^[a-zA-Z0-9-]+$";
     private const string hostnameWithPortRegex = "^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]).)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9-]*[A-Za-z0-9]):[0-9]+$";
