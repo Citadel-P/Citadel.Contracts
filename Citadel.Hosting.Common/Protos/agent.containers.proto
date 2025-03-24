@@ -87,7 +87,7 @@ message ContainersListReply {
 }
 
 message DeleteContainersMessage {
-    ContainersId containersId = 1;
+    repeated string ids = 1;
     google.protobuf.BoolValue v = 2;
     google.protobuf.BoolValue force = 3;
     google.protobuf.BoolValue link = 4;
