@@ -11,7 +11,7 @@ service Containers {
   rpc PauseContainers(ContainersId) returns (google.protobuf.Empty);
   rpc UnpauseContainers(ContainersId) returns (google.protobuf.Empty);
   rpc RestartContainers(ContainersId) returns (google.protobuf.Empty);
-  rpc DeleteContainers(ContainersId) returns (google.protobuf.Empty);
+  rpc DeleteContainers(DeleteContainersMessage) returns (google.protobuf.Empty);
   rpc InspectContainer(InspectContainerRequest) returns (citadel.common.ContainerInspectReply);
 
   rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventReply);
@@ -84,4 +84,11 @@ enum RequestedLogAction {
 
 message ContainersListReply {
     repeated citadel.common.ContainerMessage containers = 1;
+}
+
+message DeleteContainersMessage {
+    ContainersId containersId = 1;
+    google.protobuf.BoolValue v = 2;
+    google.protobuf.BoolValue force = 3;
+    google.protobuf.BoolValue link = 4;
 }
