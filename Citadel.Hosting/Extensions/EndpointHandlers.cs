@@ -49,11 +49,42 @@ public static class EndpointHandlers
         {
             return TypedResults.Problem(ToValidationProblem(result).ProblemDetails);
         }
-        else if (error is ClientRpcException)
+        else if (error is ClientRpcException rpcException)
+        {
+            return HandleClientRpcException(result, error, rpcException);
+        }
+
+        else return TypedResults.Problem($"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    private static ProblemHttpResult HandleClientRpcException(LightResults.IResult result, IError? error, ClientRpcException rpcException)
+    {
+        if (rpcException.StatusCode == Grpc.Core.StatusCode.NotFound)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status404NotFound);
+        }
+        else if (rpcException.StatusCode == Grpc.Core.StatusCode.InvalidArgument)
+        {
+            return TypedResults.Problem(ToValidationProblem(result).ProblemDetails);
+        }
+        else if (rpcException.StatusCode == Grpc.Core.StatusCode.FailedPrecondition)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status412PreconditionFailed);
+        }
+        else if (rpcException.StatusCode == Grpc.Core.StatusCode.PermissionDenied)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status403Forbidden);
+        }
+        else if (rpcException.StatusCode == Grpc.Core.StatusCode.Unauthenticated)
+        {
+            return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status401Unauthorized);
+        }
+        else if (rpcException.StatusCode == Grpc.Core.StatusCode.Unavailable)
         {
             return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
-        else return TypedResults.Problem($"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
+
+        return TypedResults.Problem(error?.Message, statusCode: StatusCodes.Status500InternalServerError);
     }
 
     private static ValidationProblem ToValidationProblem(LightResults.IResult result)
