@@ -9,6 +9,13 @@ namespace Hosting.Extensions;
 
 public static class GrpcEndpointHandlers
 {
+    private static readonly Dictionary<System.Type, (int Code, string DefaultMessage)> ErrorStatusCodes = new()
+    {
+        { typeof(NotFoundError), ((int)Code.NotFound, "Not Found") },
+        { typeof(ConflictError), (409, "Conflict") },
+        { typeof(BadRequestError), (400, "Bad request") }
+    };
+
     public static Empty? HandleResultForNoContent<T>(Result result) where T : class
     {
         if (result.IsSuccess())
@@ -40,40 +47,33 @@ public static class GrpcEndpointHandlers
     {
         _ = result.IsFailure(out var error);
 
-        var r = new Google.Rpc.Status();
-        if (error is NotFoundError)
+        var rpcStatus = new Google.Rpc.Status();
+        if (error != null && ErrorStatusCodes.TryGetValue(error.GetType(), out var errorInfo))
         {
-            r.Code = (int)Code.NotFound;
-            r.Message = error?.Message ?? "Not Found";
-        }
-        else if (error is ConflictError)
-        {
-            r.Code = 409;
-            r.Message = error?.Message ?? "Conflict";
-        }
-        
-        else if (error is BadRequestError)
-        {
-            r.Code = 400;
-            r.Message = "Bad request";
-            r.Details.Add(Any.Pack(new BadRequest
+            rpcStatus.Code = errorInfo.Code;
+            rpcStatus.Message = error?.Message ?? errorInfo.DefaultMessage;
+
+            if (error is BadRequestError)
             {
-                FieldViolations = { GetValidationErrors(result) }
-            }));
+                rpcStatus.Details.Add(Any.Pack(new BadRequest
+                {
+                    FieldViolations = { GetValidationErrors(result) }
+                }));
+            }
         }
         else
         {
-            r.Code = 500;
-            r.Message = "Internal server error";
+            rpcStatus.Code = 500;
+            rpcStatus.Message = "Internal server error";
         }
 
-        throw r.ToRpcException();
+        throw rpcStatus.ToRpcException();
     }
 
     private static RepeatedField<BadRequest.Types.FieldViolation> GetValidationErrors(IResult errors)
     {
         var result = new RepeatedField<BadRequest.Types.FieldViolation>();
-        foreach (var error in errors?.Errors ?? [])
+        foreach (var error in errors?.Errors ?? Array.Empty<IError>())
         {
             if (error.Metadata.Count == 0)
             {
