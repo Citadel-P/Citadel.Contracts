@@ -28,7 +28,8 @@ message ImageReply {
 	double size = 6;
 	int64 sharedSize = 7;
 	double virtualSize = 8;
-	map<string, string> Labels = 9;
+	int64 containers = 9;
+	map<string, string> Labels = 10;
 }
 
 message PullImageMessage {
