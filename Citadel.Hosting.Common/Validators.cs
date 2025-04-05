@@ -10,9 +10,11 @@ public static partial class Validators
     private const int hashIdMaxLength = 71;
     private const string hashIdRegex = "^[a-z0-9:]+$";
     private const string identifierRegex = "^[a-zA-Z0-9-]+$";
+    public const string UrlRegex = "[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)";
     private const string hostnameWithPortRegex = "^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]).)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9-]*[A-Za-z0-9]):[0-9]+$";
     private const string ipWithPortRegex = "^(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5]).){3}([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5]):[0-9]+$";
     private static readonly string hostOrIpRegex = string.Concat(hostnameWithPortRegex, '|', ipWithPortRegex);
+
 
     public static IRuleBuilderOptions<T, string> ValidHashId<T>(this IRuleBuilder<T, string> builder)
         => builder.NotEmpty().Length(hashIdMinLength, hashIdMaxLength).Matches(hashIdRegex).WithMessage("Must be a valid id");
