@@ -28,7 +28,7 @@ message ImageReply {
 	double size = 6;
 	int64 sharedSize = 7;
 	double virtualSize = 8;
-	int64 containers = 9;
+	int32 containers = 9;
 	map<string, string> Labels = 10;
 }
 
