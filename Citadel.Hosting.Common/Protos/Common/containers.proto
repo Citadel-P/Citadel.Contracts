@@ -16,7 +16,7 @@ message ContainerMessage {
     string name = 10;
     repeated PortMessage Ports = 11;
     ContainerStatMessage containerStatMessage = 12;
-    map<string, string> labels = 13;
+    google.protobuf.StringValue stack = 13;
 }
 
 message PortMessage {
