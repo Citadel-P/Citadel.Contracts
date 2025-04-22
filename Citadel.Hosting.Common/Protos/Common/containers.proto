@@ -248,7 +248,7 @@ message PortBinding {
 }
 message ContainerState {
 
-    string status = 1;
+    ContainerStateType status = 1;
     google.protobuf.BoolValue running = 2;
     google.protobuf.BoolValue paused = 3;
     google.protobuf.BoolValue restarting = 4;
