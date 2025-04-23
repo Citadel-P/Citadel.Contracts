@@ -38,4 +38,5 @@ message IPAMConfigMessage {
 	string gateway = 3;
 }
 message CreateNetworkReply {
+	string id = 1;
 }
