@@ -38,6 +38,21 @@ public static partial class Validators
     public static IRuleBuilderOptions<T, string> ValidGatewayAddress<T>(this IRuleBuilder<T, string> builder)
         => builder.NotEmpty().Matches(gatewayAddressRegex).WithMessage("Gateway must be a valid IPv4 address (e.g., 172.20.10.11)");
 
+    public sealed class KeyPairValidator : AbstractValidator<KeyValuePair<string, string>>
+    {
+        public KeyPairValidator()
+        {
+            RuleFor(x => x).Must(pair => IsValidKeyPair(pair.Key, pair.Value))
+                .WithMessage(pair => $"Invalid option: Key='{pair.Key}', Value='{pair.Value}'");
+        }
+
+        private static bool IsValidKeyPair(string key, string value)
+        {
+            return !string.IsNullOrWhiteSpace(key) && key.Length >= 3 &&
+                   !string.IsNullOrWhiteSpace(value) && value.Length <= 120;
+        }
+    }
+
     public static bool IsGatewayInSubnet(string gateway, string subnet)
     {
         try

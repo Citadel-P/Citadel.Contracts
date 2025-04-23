@@ -10,14 +10,14 @@ service Networks {
 
 message CreateNetworkMessage {
 	string name = 1;
-	string driver = 2;
-	string scope = 3;
+	google.protobuf.StringValue driver = 2;
+	google.protobuf.StringValue scope = 3;
 	google.protobuf.BoolValue internal = 4;
 	google.protobuf.BoolValue attachable = 5;
 	google.protobuf.BoolValue ingress = 6;
 	google.protobuf.BoolValue configOnly = 7;
-	ConfigFromMessage configFrom = 8;
-	IPAMMessage ipam = 9;
+	optional ConfigFromMessage configFrom = 8;
+	optional IPAMMessage ipam = 9;
 	google.protobuf.BoolValue enableIPv6 = 10;
 	google.protobuf.BoolValue enableIPv4 = 11;
 	map<string, string> options = 12;
@@ -28,7 +28,7 @@ message ConfigFromMessage {
 	string network = 1;
 }
 message IPAMMessage {
-	string driver = 1;
+	google.protobuf.StringValue driver = 1;
 	repeated IPAMConfigMessage config = 2;
 	map<string, string> options = 3;
 }
