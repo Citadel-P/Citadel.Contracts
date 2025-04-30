@@ -13,7 +13,9 @@ public static class GrpcEndpointHandlers
     {
         { typeof(NotFoundError), ((int)Code.NotFound, "Not Found") },
         { typeof(ConflictError), (409, "Conflict") },
-        { typeof(BadRequestError), (400, "Bad request") }
+        { typeof(BadRequestError), (400, "Bad request") },
+        { typeof(ForbiddenError), ((int)Code.PermissionDenied, "Permission denied") },
+        { typeof(InternalServerError), ((int)Code.Internal, "Bad request") }
     };
 
     public static Empty? HandleResultForNoContent<T>(Result result) where T : class
@@ -73,7 +75,7 @@ public static class GrpcEndpointHandlers
     private static RepeatedField<BadRequest.Types.FieldViolation> GetValidationErrors(IResult errors)
     {
         var result = new RepeatedField<BadRequest.Types.FieldViolation>();
-        foreach (var error in errors?.Errors ?? Array.Empty<IError>())
+        foreach (var error in errors?.Errors ?? [])
         {
             if (error.Metadata.Count == 0)
             {
