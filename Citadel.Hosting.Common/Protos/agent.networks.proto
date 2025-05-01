@@ -51,9 +51,9 @@ message IPAMMessage {
 	map<string, string> options = 3;
 }
 message IPAMConfigMessage {
-	string subnet = 1;
-	string ipRange = 2;
-	string gateway = 3;
+	google.protobuf.StringValue subnet = 1;
+	google.protobuf.StringValue ipRange = 2;
+	google.protobuf.StringValue gateway = 3;
 }
 message CreateNetworkReply {
 	string id = 1;
