@@ -8,6 +8,7 @@ service Networks {
 	rpc Create (CreateNetworkMessage) returns (CreateNetworkReply);
 	rpc ListNetworks (ListNetworksMessage) returns (ListNetworksReply);
 	rpc Delete(DeleteNetworkMessage) returns (DeleteNetworkReply);
+	rpc Inspect(InspectNetworkMessage) returns (InspectNetworkReply);
 }
 
 message CreateNetworkMessage {
@@ -77,4 +78,42 @@ message DeleteNetworkMessage {
 }
 
 message DeleteNetworkReply {
+}
+
+message InspectNetworkMessage {
+	string id = 1;
+}
+
+message InspectNetworkReply {
+	string name = 1;
+	string id = 2;
+	string created = 3;
+	string driver = 4;
+	string scope = 5;
+	bool enableIPv4 = 6;
+	bool enableIPv6 = 7;
+	bool internal = 8;
+	bool attachable = 9;
+	bool ingress = 10;
+	bool configOnly = 11;
+	bool inUse = 12;
+	google.protobuf.StringValue configFrom = 13;
+	IPAMMessage ipam = 14;
+	map<string, string> options = 15;
+	map<string, string> labels = 16;
+	map<string, NetworkContainerMessage> containers = 17;
+	repeated PeerInfoMessage peers = 18;
+}
+
+message NetworkContainerMessage {
+	string name = 1;
+	string endpointId = 2;
+	string macAddress = 3;
+	string ipPv4Address = 4;
+	string ipv6Address = 5;
+}
+
+message PeerInfoMessage {
+	string name = 1;
+	string ip = 2;
 }
