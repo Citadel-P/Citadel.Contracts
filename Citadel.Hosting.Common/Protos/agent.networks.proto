@@ -73,7 +73,7 @@ message ListNetworksReply {
 }
 
 message DeleteNetworkMessage {
-	string id = 1;
+	repeated string ids = 1;
 }
 
 message DeleteNetworkReply {
