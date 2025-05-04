@@ -7,6 +7,7 @@ package agent.server.networks;
 service Networks {
 	rpc Create (CreateNetworkMessage) returns (CreateNetworkReply);
 	rpc ListNetworks (ListNetworksMessage) returns (ListNetworksReply);
+	rpc Delete(DeleteNetworkMessage) returns (DeleteNetworkReply);
 }
 
 message CreateNetworkMessage {
@@ -71,3 +72,9 @@ message ListNetworksReply {
 	repeated NetworkMessage networks = 1;
 }
 
+message DeleteNetworkMessage {
+	string id = 1;
+}
+
+message DeleteNetworkReply {
+}
