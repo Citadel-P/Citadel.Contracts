@@ -7,6 +7,7 @@ package agent.server.images;
 service Images {
 	rpc GetAll (ListImagesMessage) returns (ImageListReply);
 	rpc Delete (DeleteImagesMessage) returns (DeleteImagesReply);
+	rpc Inspect (InspectImageMessage) returns (InspectImageReply);
 
 	rpc PullImage(PullImageMessage) returns (stream PullImageReply);
 }
@@ -77,3 +78,129 @@ message DeleteImagesReply {
 message DeleteImagesReplyItem {
 	map<string, string> result = 1;
 }
+
+message InspectImageMessage {
+	string id = 1;
+}
+
+message InspectImageReply {
+  string id = 1;
+  DescriptorMessage descriptor = 2; 
+  repeated ManifestMessage manifests = 3;
+  repeated string repoTags = 4;
+  repeated string repoDigests = 5;
+  string parent = 6;
+  string comment = 7;
+  string created = 8;
+  string dockerVersion = 9;
+  string author = 10;
+  ConfigMessage config = 11;
+  string architecture = 12;
+  string variant = 13;
+  string os = 14;
+  string osVersion = 15;
+  int64 size = 16;
+  int64 virtualSize = 17;
+  GraphDriverMessage graphDriver = 18;
+  RootFSMessage rootFS = 19;
+  MetadataMessage metadata = 20;
+}
+
+message DescriptorMessage {
+  string mediaType = 1;
+  string digest = 2;
+  int64 size = 3;
+  repeated string urls = 4;
+  map<string, string> annotations = 5;
+  google.protobuf.StringValue data = 6;
+  PlatformDescriptorMessage platform = 7;
+  string artifactType = 8;
+}
+
+message SizeMessage {
+  google.protobuf.Int64Value total = 1;
+  google.protobuf.Int64Value content = 2;
+  google.protobuf.Int64Value unpacked = 3;
+}
+
+message PlatformDescriptorMessage {
+    string architecture = 1;
+    string os = 2;
+    string os_version = 3;
+    repeated string os_features = 4;
+    string variant = 5;
+  }
+
+message ImageDataMessage {
+  PlatformDescriptorMessage platform = 1;
+  repeated string containers = 2;
+  SizeMessage size = 3;
+}
+
+message AttestationDataMessage {
+  google.protobuf.StringValue for = 1;
+}
+
+message ManifestMessage {
+  string id = 1;
+  DescriptorMessage descriptor = 2;
+  bool available = 3;
+  SizeMessage size = 4;
+  string kind = 5;
+  ImageDataMessage imageData = 6;
+  AttestationDataMessage attestationData = 7;
+}
+
+message ConfigMessage {
+  string hostname = 1;
+  string domainname = 2;
+  string user = 3;
+  bool attachStdin = 4;
+  bool attachStdout = 5;
+  bool attachStderr = 6;
+  map<string, Empty> exposedPorts = 7;
+  bool tty = 8;
+  bool openStdin = 9;
+  bool stdinOnce = 10;
+  repeated string env = 11;
+  repeated string cmd = 12;
+  message HealthcheckMessage {
+    repeated string test = 1;
+    google.protobuf.Int64Value interval = 2;
+    google.protobuf.Int64Value timeout = 3;
+    google.protobuf.Int64Value retries = 4;
+    google.protobuf.Int64Value startPeriod = 5;
+    google.protobuf.Int64Value startInterval = 6;
+  }
+  HealthcheckMessage healthcheck = 13;
+  bool argsEscaped = 14;
+  string image = 15;
+  map<string, Empty> volumes = 16;
+  string workingDir = 17;
+  repeated string entrypoint = 18;
+  repeated string onBuild = 19;
+  map<string, string> labels = 20;
+  string stopSignal = 21;
+  repeated string shell = 22;
+}
+
+message GraphDriverDataMessage {
+  string mergedDir = 1;
+  string upperDir = 2;
+  string workDir = 3;
+}
+
+message GraphDriverMessage {
+  string name = 1;
+  GraphDriverDataMessage data = 2;
+}
+
+message RootFSMessage {
+  string type = 1;
+  repeated string layers = 2;
+}
+
+message MetadataMessage {
+  string lastTagTime = 1;
+}
+message Empty {}
