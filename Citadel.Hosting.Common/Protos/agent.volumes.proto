@@ -31,13 +31,11 @@ message CreateVolumeMessage {
 }
 
 message RemoveVolumeMessage {
-  string name = 1;
+  repeated string names = 1;
   bool force = 2;
 }
 
 message RemoveVolumeReply {
-  bool success = 1;
-  string error = 2;
 }
 
 message VolumeReply {
