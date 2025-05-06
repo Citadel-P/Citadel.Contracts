@@ -51,7 +51,7 @@ message VolumeReply {
   bool inUse = 10;
 }
 message VolumVersionMessage {
-      int64 index = 1;
+      google.protobuf.Int64Value index = 1;
 }
 message VolumeSpecMessage {
       string group = 1;
@@ -73,8 +73,8 @@ message VolumeSecretMessage {
 }
 
  message VolumeCapacityRange {
-    int64 requiredBytes = 1;
-    int64 limitBytes = 2;
+    google.protobuf.Int64Value requiredBytes = 1;
+    google.protobuf.Int64Value limitBytes = 2;
 }
 message VolumeAccessModeMessage {
     VolumeScopeType scope = 1;
@@ -84,7 +84,7 @@ message VolumeAccessModeMessage {
     string availability = 5;
 }
 message ClusterVolumeInfoMessage {
-    int64 capacityBytes = 1;
+    google.protobuf.Int64Value capacityBytes = 1;
     map<string, string> volumeContext = 2;
     string volumeID = 3;
     repeated TopologyEntryMessage accessibleTopology = 4;
