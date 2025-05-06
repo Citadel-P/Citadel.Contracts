@@ -1,0 +1,111 @@
+syntax = "proto3";
+import "google/protobuf/wrappers.proto";
+import "google/protobuf/empty.proto";
+
+package agent.server.volumes;
+
+service Volumes {
+  rpc List (VolumeListMessage) returns (VolumeListReply);
+  rpc Inspect (InspectVolumeMessage) returns (VolumeReply);
+  rpc Create (CreateVolumeMessage) returns (VolumeReply);
+  rpc Remove (RemoveVolumeMessage) returns (RemoveVolumeReply);
+}
+message VolumeListMessage {
+  google.protobuf.BoolValue dangling = 1;
+  google.protobuf.StringValue driver = 2;
+  google.protobuf.StringValue name = 3;
+}
+message VolumeListReply {
+  repeated VolumeReply volumes = 1;
+}
+
+message InspectVolumeMessage {
+  string name = 1;
+}
+
+message CreateVolumeMessage {
+  string name = 1;
+  string driver = 2;
+  map<string, string> labels = 3;
+  map<string, string> options = 4;
+}
+
+message RemoveVolumeMessage {
+  string name = 1;
+  bool force = 2;
+}
+
+message RemoveVolumeReply {
+  bool success = 1;
+  string error = 2;
+}
+
+message VolumeReply {
+  string name = 1;
+  string driver = 2;
+  map<string, string> labels = 3;
+  map<string, string> options = 4;
+  string mountpoint = 5;
+  string createdAt = 6;
+  map<string, string> status = 7;
+  string scope = 8;
+  ClusterVolumeMessage clusterVolume = 9;
+  bool inUse = 10;
+}
+message VolumVersionMessage {
+      int64 index = 1;
+}
+message VolumeSpecMessage {
+      string group = 1;
+      VolumeAccessModeMessage accessMode = 2;
+}
+enum VolumeScopeType {
+    single = 0;
+    multi = 1;
+}
+enum VolumeSharingType {
+    NONE = 0;
+    readonly = 1;
+    onewriter = 2;
+    all = 3;
+}
+message VolumeSecretMessage {
+    string key = 1;
+    string secret = 2;
+}
+
+ message VolumeCapacityRange {
+    int64 requiredBytes = 1;
+    int64 limitBytes = 2;
+}
+message VolumeAccessModeMessage {
+    VolumeScopeType scope = 1;
+    VolumeSharingType sharing = 2;
+    repeated VolumeSecretMessage secrets = 3;
+    VolumeCapacityRange capacityRange = 4;
+    string availability = 5;
+}
+message ClusterVolumeInfoMessage {
+    int64 capacityBytes = 1;
+    map<string, string> volumeContext = 2;
+    string volumeID = 3;
+    repeated TopologyEntryMessage accessibleTopology = 4;
+}
+message TopologyEntryMessage {
+    map<string, string> labels = 1;
+
+}
+message PublishStatusMessage {
+    string nodeID = 1;
+    string state = 2;
+    map<string, string> publishContext = 3;
+}
+message ClusterVolumeMessage {
+    string id = 1;
+    VolumVersionMessage version = 2;
+    string createdAt = 3;
+    string updatedAt = 4;
+    VolumeSpecMessage spec = 5;
+    ClusterVolumeInfoMessage info = 6;
+    repeated PublishStatusMessage publishStatus = 7;
+}
