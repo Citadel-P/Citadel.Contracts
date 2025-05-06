@@ -48,7 +48,14 @@ message VolumeReply {
   map<string, string> status = 7;
   string scope = 8;
   ClusterVolumeMessage clusterVolume = 9;
-  bool inUse = 10;
+  UsageDataMessage usageData = 10;
+  bool inUse = 11;
+}
+
+message UsageDataMessage {
+    google.protobuf.Int64Value size = 1;
+    google.protobuf.Int64Value refCount = 2;
+
 }
 message VolumVersionMessage {
       google.protobuf.Int64Value index = 1;
