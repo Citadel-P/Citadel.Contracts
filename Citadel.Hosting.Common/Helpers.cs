@@ -1,7 +1,4 @@
 ﻿using System.Security.Cryptography;
-using System.Text.Json.Serialization;
-using System.Text.Json;
-using Hosting.Common.Converters;
 
 namespace Hosting.Common;
 
@@ -41,16 +38,6 @@ public static class Helpers
             rng.GetBytes(salt);
         }
         return Convert.ToBase64String(salt);
-    }
-
-    public static readonly JsonSerializerOptions CommonJsonOptions = DefaultJsonOptions();
-    private static JsonSerializerOptions DefaultJsonOptions()
-    {
-        var jsonOptions = new JsonSerializerOptions();
-        jsonOptions.Converters.Add(new JsonStringEnumConverter());
-        jsonOptions.Converters.Add(new DatetimeConverter());
-        jsonOptions.Converters.Add(new DatetimeOffsetConverter());
-        return jsonOptions;
     }
 
 }

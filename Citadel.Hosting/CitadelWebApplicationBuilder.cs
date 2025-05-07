@@ -30,13 +30,13 @@ public static class CitadelWebApplicationBuilder
                 .Run();
     }
 
-    internal static WebApplicationBuilder AddServices(this WebApplicationBuilder builder, CitadelWebApplicationOptions? dtOptions = null)
+    internal static WebApplicationBuilder AddServices(this WebApplicationBuilder builder, CitadelWebApplicationOptions? options = null)
     {
         builder.Services
             .AddOptions()
             .ConfigureHttpJsonOptions(cfg =>
             {
-                dtOptions?.WithAdditionalJsonOptions?.Invoke(cfg);
+                options?.WithAdditionalJsonOptions?.Invoke(cfg);
                 cfg.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
                 cfg.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
                 cfg.SerializerOptions.Converters.Add(new DatetimeOffsetConverter());
@@ -45,7 +45,7 @@ public static class CitadelWebApplicationBuilder
             .AddHttpContextAccessor()
             .AddSingleton<ProblemDetailsFactory, DefaultProblemDetailsFactory>();
 
-        dtOptions?.WithServices?.Invoke(builder);
+        options?.WithServices?.Invoke(builder);
         return builder;
     }
 
