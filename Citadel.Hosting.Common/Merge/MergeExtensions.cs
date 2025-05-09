@@ -1,19 +1,20 @@
-﻿using System.Text;
-using System.Text.Json;
-using System.Buffers;
+﻿using System.Buffers;
 using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Hosting.Common.Merge;
 
 // Based on: https://github.com/dotnet/runtime/issues/31433#issuecomment-570475853
 public static class MergeExtensions
 {
-    public static E? Merge<T, E>(T originalContent, E newContent) where T : class where E : class
+    public static E? Merge<T, E>(T originalContent, E newContent, JsonTypeInfo originalJsonTypeInfo, JsonTypeInfo newContentJsonTypeInfo) where T : class where E : class
     {
-        var originalJson = JsonSerializer.Serialize(originalContent);
-        var newJson = JsonSerializer.Serialize(newContent);
+        var originalJson = JsonSerializer.Serialize(originalContent, originalJsonTypeInfo);
+        var newJson = JsonSerializer.Serialize(newContent, newContentJsonTypeInfo);
         var result = Merge(originalJson, newJson);
-        return JsonSerializer.Deserialize<E>(result);
+        return JsonSerializer.Deserialize(result, newContentJsonTypeInfo) as E;
     }
 
     private static string Merge(string originalJson, string newContent)
@@ -52,8 +53,10 @@ public static class MergeExtensions
 
     private static void MergeObjects(Utf8JsonWriter jsonWriter, JsonElement root1, JsonElement root2)
     {
-        Debug.Assert(root1.ValueKind == JsonValueKind.Object);
-        Debug.Assert(root2.ValueKind == JsonValueKind.Object);
+        #if DEBUG
+            Debug.Assert(root1.ValueKind == JsonValueKind.Object);
+            Debug.Assert(root2.ValueKind == JsonValueKind.Object);
+        #endif
 
         jsonWriter.WriteStartObject();
 
@@ -108,8 +111,10 @@ public static class MergeExtensions
 
     private static void MergeArrays(Utf8JsonWriter jsonWriter, JsonElement root1, JsonElement root2)
     {
-        Debug.Assert(root1.ValueKind == JsonValueKind.Array);
-        Debug.Assert(root2.ValueKind == JsonValueKind.Array);
+        #if DEBUG
+            Debug.Assert(root1.ValueKind == JsonValueKind.Array);
+            Debug.Assert(root2.ValueKind == JsonValueKind.Array);
+        #endif
 
         jsonWriter.WriteStartArray();
 
