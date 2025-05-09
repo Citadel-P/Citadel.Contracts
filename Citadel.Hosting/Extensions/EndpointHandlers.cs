@@ -49,7 +49,7 @@ public static class EndpointHandlers
             return HandleClientRpcException(result, error, rpcException);
         }
 
-        else if (ErrorStatusCodes.TryGetValue(error?.GetType(), out var statusCode))
+        else if (error?.GetType() is not null && ErrorStatusCodes.TryGetValue(error.GetType(), out var statusCode))
         {
             return statusCode == 400
                 ? TypedResults.Problem(ToValidationProblem(result))
