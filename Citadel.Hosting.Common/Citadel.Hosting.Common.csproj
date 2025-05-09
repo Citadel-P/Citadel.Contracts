@@ -10,7 +10,7 @@
 		<PackageReference Include="LightResults" Version="9.0.2" />
 		<PackageReference Include="FluentValidation" Version="11.11.0" />
 		<PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
-		<PackageReference Include="Mediator.Abstractions" Version="2.1.7" />
+		<PackageReference Include="Mediator.Abstractions" Version="3.0.0-preview.64" />
 		<PackageReference Include="Riok.Mapperly" Version="4.2.1" />
 		<PackageReference Include="Refit" Version="8.0.0" />
 		<PackageReference Include="Refit.HttpClientFactory" Version="8.0.0" />
