@@ -40,6 +40,15 @@ public static class EndpointHandlers
             : HandleFailure(result);
     }
 
+    public static async Task<Results<Ok<TView>, ProblemHttpResult>> HandleResults<TModel, TPermission, TView>(Result<TModel> result, TPermission permission, Func<TModel, TPermission, Task<TView>> mapper)
+        where TModel : class
+        where TPermission: class
+    {
+        return result.IsSuccess(out var value)
+            ? TypedResults.Ok(await mapper(value, permission))
+            : HandleFailure(result);
+    }
+
     private static ProblemHttpResult HandleFailure(LightResults.IResult result)
     {
         _ = result.IsFailure(out var error);
