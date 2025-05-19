@@ -1,12 +1,11 @@
-﻿using Hosting.Common.Attributes;
-using Hosting.Common.ErrorTypes;
+﻿using Hosting.Common.ErrorTypes;
 using Hosting.Common.Extensions;
 using Mediator;
 using Microsoft.AspNetCore.Http;
 
 namespace Hosting.Common.Pipelines;
 
-public sealed class PermissionBehavior<TMessage, TResponse>(IHttpContextAccessor contextAccessor) : IPipelineBehavior<TMessage, TResponse> 
+public sealed class PermissionBehavior<TMessage, TResponse>(IHttpContextAccessor contextAccessor, IPermissionMetadataProvider permissionMetadataProvider) : IPipelineBehavior<TMessage, TResponse> 
     where TMessage : notnull, IMessage
 {
     public async ValueTask<TResponse> Handle(TMessage message, MessageHandlerDelegate<TMessage, TResponse> next, CancellationToken cancellationToken)
@@ -23,17 +22,17 @@ public sealed class PermissionBehavior<TMessage, TResponse>(IHttpContextAccessor
         }
 
         // Check permission for other users
-        var permissionAttributes = Attribute.GetCustomAttributes(message.GetType(), typeof(RequirePermissionAttribute), true);
-        if (permissionAttributes.Length == 0)
+        var requiredPermissions = permissionMetadataProvider.GetPermissionsFor(message.GetType()); // Attribute.GetCustomAttributes(message.GetType(), typeof(RequirePermissionAttribute), true);
+        if (requiredPermissions.Count == 0)
         {
             return await next(message, cancellationToken);
         }
 
-        foreach (RequirePermissionAttribute attr in permissionAttributes)
+        foreach (var permission in requiredPermissions)
         {
-            if (!user.HasPermission(attr.Permission))
+            if (!user.HasPermission(permission))
             {
-                return GenericDispatcher<TResponse>.HandleError(new UnauthorizedError($"Missing permission: {attr.Permission}"));
+                return GenericDispatcher<TResponse>.HandleError(new UnauthorizedError($"Missing permission: {permission}"));
             }
         }
         

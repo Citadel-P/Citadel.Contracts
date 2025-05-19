@@ -68,7 +68,7 @@ public static class EndpointHandlers
         return TypedResults.Problem($"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
     }
 
-    private static ProblemHttpResult HandleClientRpcException(LightResults.IResult result, IError? error, ClientRpcException rpcException)
+    private static ProblemHttpResult HandleClientRpcException(LightResults.IResult result, IError error, ClientRpcException rpcException)
     {
         return rpcException.StatusCode switch
         {
