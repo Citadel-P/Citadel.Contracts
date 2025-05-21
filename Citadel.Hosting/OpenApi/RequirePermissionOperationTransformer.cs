@@ -1,16 +1,18 @@
 ﻿using Hosting.Common.Attributes;
+using Hosting.Common.Pipelines.Interfaces;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 
 namespace Hosting.OpenApi;
 
-public class RequirePermissionOperationTransformer : IOpenApiOperationTransformer
+public class RequirePermissionOperationTransformer(IPermissionMetadataProvider permissionMetadataProvider) : IOpenApiOperationTransformer
 {
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
         foreach (var param in context.Description.ParameterDescriptions)
         {
+            
             var permissions = context.Description.ActionDescriptor.EndpointMetadata.Where(s => s.GetType() == typeof(RequirePermissionAttribute))?.Cast<RequirePermissionAttribute>();
             if (permissions == null || !permissions.Any())
                 continue;

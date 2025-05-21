@@ -8,6 +8,9 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace SourceGen;
 
+/// <summary>
+/// Extract request types decorated with [RequirePermission] and emit a PermissionMetadataRegistry with permission mappings
+/// </summary>
 [Generator]
 public class PermissionRegistryGenerator : IIncrementalGenerator
 {
@@ -61,12 +64,13 @@ public class PermissionRegistryGenerator : IIncrementalGenerator
             var sb = new StringBuilder();
             sb.AppendLine("using System;");
             sb.AppendLine("using System.Collections.Generic;");
+            sb.AppendLine("using Hosting.Common.Pipelines.Interfaces;");
             sb.AppendLine();
             sb.AppendLine("namespace Citadel.SourceGen");
             sb.AppendLine("{");
-            sb.AppendLine("    public static class PermissionMetadataRegistry");
+            sb.AppendLine("    internal sealed class PermissionMetadataProvider: IPermissionMetadataProvider");
             sb.AppendLine("    {");
-            sb.AppendLine("        public static readonly Dictionary<Type, List<string>> PermissionsByType = new()");
+            sb.AppendLine("        private static readonly Dictionary<Type, List<string>> _permissionsByType = new()");
             sb.AppendLine("        {");
 
             foreach (var (typeName, perms) in permissionMappings)
@@ -74,10 +78,18 @@ public class PermissionRegistryGenerator : IIncrementalGenerator
                 sb.AppendLine($"            [typeof({typeName})] = new List<string> {{ {string.Join(", ", perms.Select(p => $"\"{p}\""))} }},");
             }
 
-            sb.AppendLine("        };\n    }\n}");
+            sb.AppendLine("        };");
+            sb.AppendLine();
+            sb.AppendLine("        public IReadOnlyList<string> GetPermissionsFor(Type type)");
+            sb.AppendLine("        {");
+            sb.AppendLine("           if (_permissionsByType.TryGetValue(type, out var perms))");
+            sb.AppendLine("              return perms;");
+            sb.AppendLine("           return [];");
+            sb.AppendLine("        }");
+            sb.AppendLine("    }");
+            sb.AppendLine("}");
 
-            spc.AddSource("PermissionMetadataRegistry.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
+            spc.AddSource("PermissionMetadataProvider.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
         });
-
     }
 }

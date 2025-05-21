@@ -1,5 +1,6 @@
 ﻿using Hosting.Common.ErrorTypes;
 using Hosting.Common.Extensions;
+using Hosting.Common.Pipelines.Interfaces;
 using Mediator;
 using Microsoft.AspNetCore.Http;
 

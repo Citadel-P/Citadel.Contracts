@@ -1,4 +1,4 @@
-﻿namespace Hosting.Common.Pipelines;
+﻿namespace Hosting.Common.Pipelines.Interfaces;
 
 public interface IPermissionMetadataProvider
 {

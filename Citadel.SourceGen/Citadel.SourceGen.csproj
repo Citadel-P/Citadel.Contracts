@@ -2,7 +2,7 @@
 
   <PropertyGroup>
 	<TargetFramework>netstandard2.0</TargetFramework>
-	<RootNamespace>SourceGen.Common</RootNamespace>
+	<RootNamespace>SourceGen</RootNamespace>
 	<ImplicitUsings>enable</ImplicitUsings>
 	<LangVersion>latest</LangVersion>
 	<IncludeBuildOutput>false</IncludeBuildOutput>
