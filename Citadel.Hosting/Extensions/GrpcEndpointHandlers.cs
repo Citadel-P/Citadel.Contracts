@@ -9,13 +9,13 @@ namespace Hosting.Extensions;
 
 public static class GrpcEndpointHandlers
 {
-    private static readonly Dictionary<System.Type, (int Code, string DefaultMessage)> ErrorStatusCodes = new()
+    private static readonly Dictionary<System.Type, (Code Code, string DefaultMessage)> ErrorStatusCodes = new()
     {
-        { typeof(NotFoundError), ((int)Code.NotFound, "Not Found") },
-        { typeof(ConflictError), (409, "Conflict") },
-        { typeof(BadRequestError), (400, "Bad request") },
-        { typeof(ForbiddenError), ((int)Code.PermissionDenied, "Permission denied") },
-        { typeof(InternalServerError), ((int)Code.Internal, "Bad request") }
+        { typeof(NotFoundError), (Code.NotFound, "Not Found") },
+        { typeof(ConflictError), (Code.AlreadyExists, "Conflict") },
+        { typeof(BadRequestError), (Code.InvalidArgument, "Bad request") },
+        { typeof(ForbiddenError), (Code.PermissionDenied, "Permission denied") },
+        { typeof(InternalServerError), (Code.Internal, "Internal Error") }
     };
 
     public static Empty? HandleResultForNoContent<T>(Result result) where T : class
@@ -52,7 +52,7 @@ public static class GrpcEndpointHandlers
         var rpcStatus = new Google.Rpc.Status();
         if (error != null && ErrorStatusCodes.TryGetValue(error.GetType(), out var errorInfo))
         {
-            rpcStatus.Code = errorInfo.Code;
+            rpcStatus.Code = (int)errorInfo.Code;
             rpcStatus.Message = error?.Message ?? errorInfo.DefaultMessage;
 
             if (error is BadRequestError)
