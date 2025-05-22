@@ -31,7 +31,7 @@ message ContainerLogRequest {
 }
 
 message ContainersStatsRequest {
-
+    int32 fetchIntervalMs = 1;
 }
 
 message ContainersStatsReply {
