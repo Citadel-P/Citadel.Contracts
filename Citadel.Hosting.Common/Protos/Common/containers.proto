@@ -30,8 +30,8 @@ message ContainerStatMessage {
     double memoryUsage = 1;
     double cpuUsage = 2;
     double memoryLimit = 3;
-    int64 rxBytes = 4;
-    int64 txBytes = 5;
+    double rxBytes = 4;
+    double txBytes = 5;
 }
 
 message ContainerInspectReply {

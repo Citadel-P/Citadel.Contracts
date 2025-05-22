@@ -16,6 +16,7 @@ service Containers {
 
   rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventReply);
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogReply);
+  rpc StreamContainersStats (ContainersStatsRequest) returns (stream ContainersStatsReply);
 }
 
 message ContainersListMessage {
@@ -27,6 +28,14 @@ message ContainersListMessage {
 
 message ContainerLogRequest {
     string containerId = 1;
+}
+
+message ContainersStatsRequest {
+
+}
+
+message ContainersStatsReply {
+    map<string, citadel.common.ContainerStatMessage> containers = 1;
 }
 
 message InspectContainerRequest {
