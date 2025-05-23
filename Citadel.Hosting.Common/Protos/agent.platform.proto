@@ -7,4 +7,21 @@ package agent.server.gPlatform;
 
 service gPlatform {
   rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.common.PlatformInfoMessage);
+  rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsReply);
+}
+
+message PlatformStatsRequest {
+  int32 fetchIntervalMs = 1;
+}
+
+message PlatformStatsReply {
+	int32 networksCount = 1; 
+    int32 volumesCount = 2;
+	sint64 containers = 3;
+    sint64 containersRunning = 4; 
+    sint64 containersPaused = 5;
+    sint64 containersStopped = 6;
+    sint64 images = 7;
+    sint64 memTotal = 8;
+	citadel.common.PlatformStatMessage stat = 9;
 }
