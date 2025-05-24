@@ -6,12 +6,17 @@ import "Common/platforms.proto";
 package agent.server.gPlatform;
 
 service gPlatform {
-  rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.common.PlatformInfoMessage);
-  rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsReply);
+    rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckReply);
+    rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.common.PlatformInfoMessage);
+    rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsReply);
 }
 
 message PlatformStatsRequest {
-  int32 fetchIntervalMs = 1;
+    int32 fetchIntervalMs = 1;
+}
+
+message HealthCheckReply {
+    bool healthy = 1;
 }
 
 message PlatformStatsReply {
