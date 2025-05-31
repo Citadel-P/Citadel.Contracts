@@ -4,20 +4,20 @@ package citadel.common;
 message PlatformInfoMessage {
     string id = 1;
     sint64 created = 2; 
-    int32 networksCount = 3; 
-    int32 volumesCount = 4;
+    int32 networkCount = 3; 
+    int32 volumeCount = 4;
     string agentVersion = 5;
-    sint64 containers = 6;
+    sint64 containerCount = 6;
     sint64 containersRunning = 7; 
     sint64 containersPaused = 8;
     sint64 containersStopped = 9;
-    sint64 images = 10;
+    sint64 imageCount = 10;
     string driver = 11;
     string operatingSystem = 12; 
     string osVersion = 13;
     string osType = 14;
     string architecture = 15; 
-    sint64 ncpu = 16;
+    sint64 cpuCount = 16;
     sint64 memTotal = 17;
     string serverVersion = 18; 
     SwarmInfoMessage swarmInfo = 19;
@@ -25,14 +25,14 @@ message PlatformInfoMessage {
 }
 
 message SwarmInfoMessage {
-    string NodeID = 1;
-    string NodeAddr = 2;
-    string LocalNodeState = 3;
-    bool ControlAvailable = 4;
-    string Error = 5;
-    repeated SwarmPeerMessage RemoteManagers = 6;
-    sint64 Nodes = 7;
-    sint64 Managers = 8;
+    string nodeID = 1;
+    string nodeAddr = 2;
+    string localNodeState = 3;
+    bool controlAvailable = 4;
+    string error = 5;
+    repeated SwarmPeerMessage remoteManagers = 6;
+    sint64 nodes = 7;
+    sint64 managers = 8;
 }
 
 message SwarmPeerMessage {
