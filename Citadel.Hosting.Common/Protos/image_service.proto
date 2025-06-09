@@ -5,13 +5,13 @@ import "google/protobuf/empty.proto";
 package citadel.agent.images.v1;
 
 service ImageService {
-	rpc List (ListImagesMessage) returns (ListImageResponse);
-	rpc Delete (DeleteImageMessage) returns (DeleteImagesReply);
-	rpc Inspect (InspectImageMessage) returns (InspectImageReply);
+	rpc List (ListImagesRequest) returns (ListImageResponse);
+	rpc Delete (DeleteImageRequest) returns (DeleteImageResponse);
+	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
 
-	rpc Pull (PullImageMessage) returns (stream PullImageReply);
+	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
 }
-message ListImagesMessage {
+message ListImagesRequest {
 
 }
 
@@ -32,7 +32,7 @@ message ImageReply {
 	map<string, string> Labels = 10;
 }
 
-message PullImageMessage {
+message PullImageRequest {
 	string fromImage = 1;
 	string fromSrc = 2;
 	string repo = 3;
@@ -41,7 +41,7 @@ message PullImageMessage {
 	repeated string changes = 6;
 }
 
-message PullImageReply {
+message PullImageResponse {
 	google.protobuf.StringValue stream = 1;
 	google.protobuf.StringValue status = 2;
 	google.protobuf.StringValue progressMessage = 3;
@@ -64,25 +64,25 @@ message JSONErrorReply {
 	google.protobuf.StringValue message = 2;
 }
 
-message DeleteImageMessage {
+message DeleteImageRequest {
 	repeated string ids = 1;
 	bool force = 2;
 	bool noprune = 3;
 }
 
-message DeleteImagesReply {
-	repeated DeleteImagesReplyItem replies = 1;
+message DeleteImageResponse {
+	repeated DeleteImageResponseItem items = 1;
 }
 
-message DeleteImagesReplyItem {
+message DeleteImageResponseItem {
 	map<string, string> result = 1;
 }
 
-message InspectImageMessage {
+message InspectImageRequest {
 	string id = 1;
 }
 
-message InspectImageReply {
+message InspectImageResponse {
   string id = 1;
   DescriptorMessage descriptor = 2; 
   repeated ManifestMessage manifests = 3;
