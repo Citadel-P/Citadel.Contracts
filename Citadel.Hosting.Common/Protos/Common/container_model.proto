@@ -34,7 +34,7 @@ message ContainerStatMessage {
     double txBytes = 5;
 }
 
-message ContainerInspectReply {
+message InspectContainerResponse {
     string id = 1;
     string created = 2;
     google.protobuf.StringValue path = 3;

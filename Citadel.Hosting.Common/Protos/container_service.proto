@@ -5,21 +5,21 @@ import "Common/container_model.proto";
 package citadel.agent.containers.v1;
 
 service ContainerService {
-  rpc List (ListContainersMessage) returns (ListContainersResponse);
+  rpc List (ListContainersRquest) returns (ListContainersResponse);
   rpc Start (ContainerIds) returns (google.protobuf.Empty);
   rpc Stop (ContainerIds) returns (google.protobuf.Empty);
   rpc Pause (ContainerIds) returns (google.protobuf.Empty);
   rpc Unpause (ContainerIds) returns (google.protobuf.Empty);
   rpc Restart (ContainerIds) returns (google.protobuf.Empty);
-  rpc Delete (DeleteContainerMessage) returns (google.protobuf.Empty);
-  rpc Inspect (InspectContainerRequest) returns (citadel.agent.common.v1.ContainerInspectReply);
+  rpc Delete (DeleteContainerRequest) returns (google.protobuf.Empty);
+  rpc Inspect (InspectContainerRequest) returns (citadel.agent.common.v1.InspectContainerResponse);
 
-  rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventReply);
-  rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogReply);
-  rpc StreamContainerStats (ContainerStatsRequest) returns (stream ContainerStatsReply);
+  rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventResponse);
+  rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
+  rpc StreamContainerStats (ContainerStatsRequest) returns (stream ContainerStatsResponse);
 }
 
-message ListContainersMessage {
+message ListContainersRquest {
     google.protobuf.BoolValue all = 1;
     google.protobuf.Int32Value limit= 2; 
     google.protobuf.BoolValue size = 3;
@@ -34,7 +34,7 @@ message ContainerStatsRequest {
     int32 fetchIntervalMs = 1;
 }
 
-message ContainerStatsReply {
+message ContainerStatsResponse {
     map<string, citadel.agent.common.v1.ContainerStatMessage> containers = 1;
 }
 
@@ -42,7 +42,7 @@ message InspectContainerRequest {
     string containerId = 1;
 }
 
-message DaemonEventReply {
+message DaemonEventResponse {
     string id = 1;
     string action = 2; 
     string containerId = 3;
@@ -50,7 +50,7 @@ message DaemonEventReply {
     citadel.agent.common.v1.ContainerMessage container = 5;
 }
 
-message ContainerLogReply {
+message ContainerLogResponse {
     string log = 1;
 }
 
@@ -94,7 +94,7 @@ message ListContainersResponse {
     map<string, citadel.agent.common.v1.ContainerMessage> containers = 1;
 }
 
-message DeleteContainerMessage {
+message DeleteContainerRequest {
     repeated string ids = 1;
     google.protobuf.BoolValue v = 2;
     google.protobuf.BoolValue force = 3;
