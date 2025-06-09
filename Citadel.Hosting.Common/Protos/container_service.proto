@@ -5,7 +5,7 @@ import "Common/container_model.proto";
 package citadel.agent.containers.v1;
 
 service ContainerService {
-  rpc List (ListContainersRquest) returns (ListContainersResponse);
+  rpc List (ListContainersRequest) returns (ListContainersResponse);
   rpc Start (ContainerIds) returns (google.protobuf.Empty);
   rpc Stop (ContainerIds) returns (google.protobuf.Empty);
   rpc Pause (ContainerIds) returns (google.protobuf.Empty);
@@ -19,7 +19,7 @@ service ContainerService {
   rpc StreamContainerStats (ContainerStatsRequest) returns (stream ContainerStatsResponse);
 }
 
-message ListContainersRquest {
+message ListContainersRequest {
     google.protobuf.BoolValue all = 1;
     google.protobuf.Int32Value limit= 2; 
     google.protobuf.BoolValue size = 3;
