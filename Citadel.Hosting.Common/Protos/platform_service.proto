@@ -6,10 +6,10 @@ import "Common/platform_model.proto";
 package citadel.agent.platforms.v1;
 
 service PlatformService {
-    rpc ListPlatformInfo (google.protobuf.Empty) returns (citadel.agent.common.v1.PlatformInfoMessage);
+    rpc ListPlatformInfo (google.protobuf.Empty) returns (citadel.agent.common.v1.PlatformInfoResponse);
     rpc CheckHealth (google.protobuf.Empty) returns (CheckHealthResponse);
 
-    rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsReply);
+    rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsResponse);
 }
 
 message PlatformStatsRequest {
@@ -20,7 +20,7 @@ message CheckHealthResponse {
     bool healthy = 1;
 }
 
-message PlatformStatsReply {
+message PlatformStatsResponse {
 	int32 networkCount = 1; 
     int32 volumeCount = 2;
 	sint64 containerCount = 3;

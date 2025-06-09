@@ -1,7 +1,7 @@
 syntax = "proto3";
 package citadel.agent.common.v1;
 
-message PlatformInfoMessage {
+message PlatformInfoResponse {
     string id = 1;
     sint64 created = 2; 
     int32 networkCount = 3; 
