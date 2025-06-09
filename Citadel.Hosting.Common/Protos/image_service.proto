@@ -5,18 +5,17 @@ import "google/protobuf/empty.proto";
 package citadel.agent.images.v1;
 
 service ImageService {
-	rpc GetAll (ListImagesMessage) returns (ImageListReply);
-	rpc Delete (DeleteImagesMessage) returns (DeleteImagesReply);
+	rpc List (ListImagesMessage) returns (ListImageResponse);
+	rpc Delete (DeleteImageMessage) returns (DeleteImagesReply);
 	rpc Inspect (InspectImageMessage) returns (InspectImageReply);
 
-	rpc PullImage(PullImageMessage) returns (stream PullImageReply);
+	rpc Pull (PullImageMessage) returns (stream PullImageReply);
 }
-
 message ListImagesMessage {
 
 }
 
-message ImageListReply {
+message ListImageResponse {
 	repeated ImageReply images = 1;
 }
 
@@ -65,7 +64,7 @@ message JSONErrorReply {
 	google.protobuf.StringValue message = 2;
 }
 
-message DeleteImagesMessage {
+message DeleteImageMessage {
 	repeated string ids = 1;
 	bool force = 2;
 	bool noprune = 3;

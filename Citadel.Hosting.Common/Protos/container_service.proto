@@ -5,21 +5,21 @@ import "Common/container_model.proto";
 package citadel.agent.containers.v1;
 
 service ContainerService {
-  rpc ListContainers (ContainersListMessage) returns (ContainersListReply);
-  rpc StartContainers(ContainersId) returns (google.protobuf.Empty);
-  rpc StopContainers(ContainersId) returns (google.protobuf.Empty);
-  rpc PauseContainers(ContainersId) returns (google.protobuf.Empty);
-  rpc UnpauseContainers(ContainersId) returns (google.protobuf.Empty);
-  rpc RestartContainers(ContainersId) returns (google.protobuf.Empty);
-  rpc DeleteContainers(DeleteContainersMessage) returns (google.protobuf.Empty);
-  rpc InspectContainer(InspectContainerRequest) returns (citadel.agent.common.v1.ContainerInspectReply);
+  rpc List (ListContainersMessage) returns (ListContainersResponse);
+  rpc Start (ContainerIds) returns (google.protobuf.Empty);
+  rpc Stop (ContainerIds) returns (google.protobuf.Empty);
+  rpc Pause (ContainerIds) returns (google.protobuf.Empty);
+  rpc Unpause (ContainerIds) returns (google.protobuf.Empty);
+  rpc Restart (ContainerIds) returns (google.protobuf.Empty);
+  rpc Delete (DeleteContainerMessage) returns (google.protobuf.Empty);
+  rpc Inspect (InspectContainerRequest) returns (citadel.agent.common.v1.ContainerInspectReply);
 
   rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventReply);
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogReply);
-  rpc StreamContainersStats (ContainersStatsRequest) returns (stream ContainersStatsReply);
+  rpc StreamContainerStats (ContainerStatsRequest) returns (stream ContainerStatsReply);
 }
 
-message ContainersListMessage {
+message ListContainersMessage {
     google.protobuf.BoolValue all = 1;
     google.protobuf.Int32Value limit= 2; 
     google.protobuf.BoolValue size = 3;
@@ -30,11 +30,11 @@ message ContainerLogRequest {
     string containerId = 1;
 }
 
-message ContainersStatsRequest {
+message ContainerStatsRequest {
     int32 fetchIntervalMs = 1;
 }
 
-message ContainersStatsReply {
+message ContainerStatsReply {
     map<string, citadel.agent.common.v1.ContainerStatMessage> containers = 1;
 }
 
@@ -60,7 +60,7 @@ message StreamLogsMessage {
     RequestedLogAction requestedLogAction = 3;
 }
 
-message ContainersId {
+message ContainerIds {
     repeated string ids = 1;
 }
 
@@ -90,11 +90,11 @@ enum RequestedLogAction {
     STOP = 1;
 }
 
-message ContainersListReply {
+message ListContainersResponse {
     map<string, citadel.agent.common.v1.ContainerMessage> containers = 1;
 }
 
-message DeleteContainersMessage {
+message DeleteContainerMessage {
     repeated string ids = 1;
     google.protobuf.BoolValue v = 2;
     google.protobuf.BoolValue force = 3;

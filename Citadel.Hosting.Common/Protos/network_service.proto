@@ -5,10 +5,10 @@ import "google/protobuf/empty.proto";
 package citadel.agent.networks.v1;
 
 service NetworkService {
+	rpc List (ListNetworksMessage) returns (ListNetworksReply);
 	rpc Create (CreateNetworkMessage) returns (CreateNetworkReply);
-	rpc ListNetworks (ListNetworksMessage) returns (ListNetworksReply);
-	rpc Delete(DeleteNetworkMessage) returns (DeleteNetworkReply);
-	rpc Inspect(InspectNetworkMessage) returns (InspectNetworkReply);
+	rpc Delete (DeleteNetworkMessage) returns (DeleteNetworkReply);
+	rpc Inspect (InspectNetworkMessage) returns (InspectNetworkReply);
 }
 
 message CreateNetworkMessage {
