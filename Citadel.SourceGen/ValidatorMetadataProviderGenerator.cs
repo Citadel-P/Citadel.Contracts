@@ -64,8 +64,7 @@ public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
             if (validator is null)
                 continue;
 
-            var baseType = validator.BaseType;
-            if (baseType is null || !baseType.OriginalDefinition.ToDisplayString().StartsWith("FluentValidation.AbstractValidator"))
+            if (!InheritsFrom(validator, validatorBase))
                 continue;
 
             var requestType = symbol.ToDisplayString();
@@ -155,5 +154,21 @@ public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
         builder.AppendLine("}");
 
         spc.AddSource("ErrorFactoryProvider.g.cs", SourceText.From(builder.ToString(), Encoding.UTF8));
+    }
+
+    private static bool InheritsFrom(INamedTypeSymbol? symbol, ISymbol? targetBaseType)
+    {
+        if (targetBaseType is null) return false;
+
+        var current = symbol;
+        while (current is not null)
+        {
+            if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, targetBaseType))
+            {
+                return true;
+            }
+            current = current.BaseType;
+        }
+        return false;
     }
 }
