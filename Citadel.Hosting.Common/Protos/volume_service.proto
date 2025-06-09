@@ -5,40 +5,40 @@ import "google/protobuf/empty.proto";
 package citadel.agent.volumes.v1;
 
 service VolumeService {
-  rpc List (ListVolumeMessage) returns (ListVolumeReply);
-  rpc Inspect (InspectVolumeMessage) returns (VolumeReply);
-  rpc Create (CreateVolumeMessage) returns (VolumeReply);
-  rpc Remove (RemoveVolumeMessage) returns (RemoveVolumeReply);
+  rpc List (ListVolumeRequest) returns (ListVolumeResponse);
+  rpc Inspect (InspectVolumeRequest) returns (VolumeResponse);
+  rpc Create (CreateVolumeRequest) returns (VolumeResponse);
+  rpc Remove (RemoveVolumeRequest) returns (RemoveVolumeResponse);
 }
-message ListVolumeMessage {
+message ListVolumeRequest {
   google.protobuf.BoolValue dangling = 1;
   google.protobuf.StringValue driver = 2;
   google.protobuf.StringValue name = 3;
 }
-message ListVolumeReply {
-  repeated VolumeReply volumes = 1;
+message ListVolumeResponse {
+  repeated VolumeResponse volumes = 1;
 }
 
-message InspectVolumeMessage {
+message InspectVolumeRequest {
   string name = 1;
 }
 
-message CreateVolumeMessage {
+message CreateVolumeRequest {
   string name = 1;
   string driver = 2;
   map<string, string> labels = 3;
   map<string, string> options = 4;
 }
 
-message RemoveVolumeMessage {
+message RemoveVolumeRequest {
   repeated string names = 1;
   bool force = 2;
 }
 
-message RemoveVolumeReply {
+message RemoveVolumeResponse {
 }
 
-message VolumeReply {
+message VolumeResponse {
   string name = 1;
   string driver = 2;
   map<string, string> labels = 3;
