@@ -2,9 +2,9 @@ syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
 
-package agent.server.volumes;
+package citadel.agent.volumes.v1;
 
-service Volumes {
+service VolumeService {
   rpc List (VolumeListMessage) returns (VolumeListReply);
   rpc Inspect (InspectVolumeMessage) returns (VolumeReply);
   rpc Create (CreateVolumeMessage) returns (VolumeReply);

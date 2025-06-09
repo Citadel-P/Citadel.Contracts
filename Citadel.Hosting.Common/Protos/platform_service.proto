@@ -1,13 +1,13 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
-import "Common/platforms.proto";
+import "Common/platform_model.proto";
 
-package agent.server.gPlatform;
+package citadel.agent.platforms.v1;
 
-service gPlatform {
+service PlatformService {
     rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckReply);
-    rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.common.PlatformInfoMessage);
+    rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.agent.common.v1.PlatformInfoMessage);
     rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsReply);
 }
 
@@ -28,5 +28,5 @@ message PlatformStatsReply {
     sint64 containersStopped = 6;
     sint64 imageCount = 7;
     sint64 memTotal = 8;
-	citadel.common.PlatformStatMessage stat = 9;
+	citadel.agent.common.v1.PlatformStatMessage stat = 9;
 }

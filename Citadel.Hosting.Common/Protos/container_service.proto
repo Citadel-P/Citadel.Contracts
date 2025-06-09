@@ -1,10 +1,10 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
-import "Common/containers.proto";
-package agent.server.containers;
+import "Common/container_model.proto";
+package citadel.agent.containers.v1;
 
-service Containers {
+service ContainerService {
   rpc ListContainers (ContainersListMessage) returns (ContainersListReply);
   rpc StartContainers(ContainersId) returns (google.protobuf.Empty);
   rpc StopContainers(ContainersId) returns (google.protobuf.Empty);
@@ -12,7 +12,7 @@ service Containers {
   rpc UnpauseContainers(ContainersId) returns (google.protobuf.Empty);
   rpc RestartContainers(ContainersId) returns (google.protobuf.Empty);
   rpc DeleteContainers(DeleteContainersMessage) returns (google.protobuf.Empty);
-  rpc InspectContainer(InspectContainerRequest) returns (citadel.common.ContainerInspectReply);
+  rpc InspectContainer(InspectContainerRequest) returns (citadel.agent.common.v1.ContainerInspectReply);
 
   rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventReply);
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogReply);
@@ -35,7 +35,7 @@ message ContainersStatsRequest {
 }
 
 message ContainersStatsReply {
-    map<string, citadel.common.ContainerStatMessage> containers = 1;
+    map<string, citadel.agent.common.v1.ContainerStatMessage> containers = 1;
 }
 
 message InspectContainerRequest {
@@ -47,7 +47,7 @@ message DaemonEventReply {
     string action = 2; 
     string containerId = 3;
     EventMessageType eventMessageType = 4;
-    citadel.common.ContainerMessage container = 5;
+    citadel.agent.common.v1.ContainerMessage container = 5;
 }
 
 message ContainerLogReply {
@@ -91,7 +91,7 @@ enum RequestedLogAction {
 }
 
 message ContainersListReply {
-    map<string, citadel.common.ContainerMessage> containers = 1;
+    map<string, citadel.agent.common.v1.ContainerMessage> containers = 1;
 }
 
 message DeleteContainersMessage {

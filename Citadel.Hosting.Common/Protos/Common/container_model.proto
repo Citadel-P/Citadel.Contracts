@@ -1,7 +1,7 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 
-package citadel.common;
+package citadel.agent.common.v1;
 
 message ContainerMessage {
 	string id = 1;

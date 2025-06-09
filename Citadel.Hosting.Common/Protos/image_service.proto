@@ -2,9 +2,9 @@ syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
 
-package agent.server.images;
+package citadel.agent.images.v1;
 
-service Images {
+service ImageService {
 	rpc GetAll (ListImagesMessage) returns (ImageListReply);
 	rpc Delete (DeleteImagesMessage) returns (DeleteImagesReply);
 	rpc Inspect (InspectImageMessage) returns (InspectImageReply);

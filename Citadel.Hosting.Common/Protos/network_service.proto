@@ -2,9 +2,9 @@ syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
 
-package agent.server.networks;
+package citadel.agent.networks.v1;
 
-service Networks {
+service NetworkService {
 	rpc Create (CreateNetworkMessage) returns (CreateNetworkReply);
 	rpc ListNetworks (ListNetworksMessage) returns (ListNetworksReply);
 	rpc Delete(DeleteNetworkMessage) returns (DeleteNetworkReply);

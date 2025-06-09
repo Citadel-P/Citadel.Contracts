@@ -1,5 +1,5 @@
 syntax = "proto3";
-package citadel.common;
+package citadel.agent.common.v1;
 
 message PlatformInfoMessage {
     string id = 1;
