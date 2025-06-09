@@ -5,13 +5,13 @@ import "google/protobuf/empty.proto";
 package citadel.agent.networks.v1;
 
 service NetworkService {
-	rpc List (ListNetworksMessage) returns (ListNetworksReply);
-	rpc Create (CreateNetworkMessage) returns (CreateNetworkReply);
-	rpc Delete (DeleteNetworkMessage) returns (DeleteNetworkReply);
-	rpc Inspect (InspectNetworkMessage) returns (InspectNetworkReply);
+	rpc List (ListNetworksRequest) returns (ListNetworksResponse);
+	rpc Create (CreateNetworkRequest) returns (CreateNetworkResponse);
+	rpc Delete (DeleteNetworkRequest) returns (DeleteNetworkResponse);
+	rpc Inspect (InspectNetworkRequest) returns (InspectNetworkResponse);
 }
 
-message CreateNetworkMessage {
+message CreateNetworkRequest {
 	string name = 1;
 	google.protobuf.StringValue driver = 2;
 	google.protobuf.StringValue scope = 3;
@@ -27,7 +27,7 @@ message CreateNetworkMessage {
 	map<string, string> labels = 13;
 }
 
-message NetworkMessage {
+message NetworkRequest {
 	string name = 1;
 	string id = 2;
 	string created = 3;
@@ -58,33 +58,33 @@ message IPAMConfigMessage {
 	google.protobuf.StringValue ipRange = 2;
 	google.protobuf.StringValue gateway = 3;
 }
-message CreateNetworkReply {
+message CreateNetworkResponse {
 	string id = 1;
 }
 
-message ListNetworksMessage {
+message ListNetworksRequest {
 	google.protobuf.BoolValue dangling = 1;
 	google.protobuf.StringValue driver = 2;
 	google.protobuf.StringValue id = 3;
 	google.protobuf.StringValue name = 4;
 }
 
-message ListNetworksReply {
-	repeated NetworkMessage networks = 1;
+message ListNetworksResponse {
+	repeated NetworkRequest networks = 1;
 }
 
-message DeleteNetworkMessage {
+message DeleteNetworkRequest {
 	repeated string ids = 1;
 }
 
-message DeleteNetworkReply {
+message DeleteNetworkResponse {
 }
 
-message InspectNetworkMessage {
+message InspectNetworkRequest {
 	string id = 1;
 }
 
-message InspectNetworkReply {
+message InspectNetworkResponse {
 	string name = 1;
 	string id = 2;
 	string created = 3;
