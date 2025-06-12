@@ -2,7 +2,7 @@
 
 namespace Hosting.Common.Extensions;
 
-public static class PermissionsExtensions
+public static class PermissionExtensions
 {
     public static bool IsAdmin(this ClaimsPrincipal user)
     {
