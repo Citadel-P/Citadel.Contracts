@@ -6,7 +6,7 @@ import "Common/platform_model.proto";
 package citadel.agent.platforms.v1;
 
 service PlatformService {
-    rpc ListPlatformInfo (google.protobuf.Empty) returns (citadel.agent.common.v1.PlatformInfoResponse);
+    rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.agent.common.v1.PlatformInfoResponse);
     rpc CheckHealth (google.protobuf.Empty) returns (CheckHealthResponse);
 
     rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsResponse);

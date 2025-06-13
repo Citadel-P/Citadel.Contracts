@@ -27,7 +27,7 @@ message CreateNetworkRequest {
 	map<string, string> labels = 13;
 }
 
-message NetworkRequest {
+message Network {
 	string name = 1;
 	string id = 2;
 	string created = 3;
@@ -70,7 +70,7 @@ message ListNetworksRequest {
 }
 
 message ListNetworksResponse {
-	repeated NetworkRequest networks = 1;
+	repeated Network networks = 1;
 }
 
 message DeleteNetworkRequest {
