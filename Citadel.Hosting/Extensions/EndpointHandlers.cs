@@ -101,6 +101,6 @@ public static class EndpointHandlers
             }
         }
 
-        return TypedResults.ValidationProblem(errors).ProblemDetails;
+        return new HttpValidationProblemDetails(errors);
     }
 }
