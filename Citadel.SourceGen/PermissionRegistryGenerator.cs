@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+﻿using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -9,31 +7,45 @@ using Microsoft.CodeAnalysis.Text;
 namespace SourceGen;
 
 /// <summary>
-/// Extract request types decorated with [RequirePermission] and emit a PermissionMetadataRegistry with permission mappings
+/// Scans for types decorated with the <c>[RequirePermission]</c> attribute and generates a <c>PermissionMetadataProvider</c>
+/// implementation that maps each type to its required permissions. This enables efficient, compile-time discovery of permission
+/// requirements for request types, supporting authorization and metadata queries at runtime.
 /// </summary>
+/// /// <remarks>
+/// This generator emits code only when building the Citadel.Application project.
+/// </remarks>
 [Generator]
 public class PermissionRegistryGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        var assemblyNameProvider = context.CompilationProvider
+            .Select((compilation, _) => compilation.AssemblyName);
+
+        var shouldGenerate = assemblyNameProvider
+            .Select((name, _) => name == "Citadel.Application");
+
         var syntaxProvider = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is TypeDeclarationSyntax tds && tds.AttributeLists.Count > 0,
                 transform: static (ctx, _) =>
                 {
                     var typeDecl = (TypeDeclarationSyntax)ctx.Node;
-                    var symbol = ctx.SemanticModel.GetDeclaredSymbol(typeDecl) as INamedTypeSymbol;
-                    return symbol;
+                    return ctx.SemanticModel.GetDeclaredSymbol(typeDecl) as INamedTypeSymbol;
                 })
             .Where(static symbol => symbol is not null);
 
-        var compilationAndSymbols = context.CompilationProvider.Combine(syntaxProvider.Collect());
+        var combined = context.CompilationProvider.Combine(syntaxProvider.Collect());
+        var filtered = shouldGenerate.Combine(combined);
 
-        context.RegisterSourceOutput(compilationAndSymbols, (spc, source) =>
+        context.RegisterSourceOutput(filtered, (spc, input) =>
         {
-            var (compilation, symbols) = source;
-            var requirePermissionAttr = compilation.GetTypeByMetadataName("Hosting.Common.Attributes.RequirePermissionAttribute");
+            var (shouldGen, (compilation, symbols)) = input;
 
+            if (!shouldGen)
+                return;
+
+            var requirePermissionAttr = compilation.GetTypeByMetadataName("Hosting.Common.Attributes.RequirePermissionAttribute");
             if (requirePermissionAttr is null)
                 return;
 
@@ -41,23 +53,18 @@ public class PermissionRegistryGenerator : IIncrementalGenerator
 
             foreach (var symbol in symbols)
             {
-                if (symbol is null)
-                    continue;
-
-                var attributes = symbol.GetAttributes()
+                var attributes = symbol!.GetAttributes()
                     .Where(attr => SymbolEqualityComparer.Default.Equals(attr.AttributeClass, requirePermissionAttr))
                     .ToList();
 
-                if (attributes is null || attributes.Count == 0)
+                if (attributes.Count == 0)
                     continue;
 
-                var perms = attributes.Select(attr =>
-                {
-                    var full = attr.ConstructorArguments[0].Value?.ToString();
-                    return full ?? string.Empty;
-                }).ToList();
+                var perms = attributes
+                    .Select(attr => attr.ConstructorArguments[0].Value?.ToString() ?? string.Empty)
+                    .ToList();
 
-                var typeName = symbol.ToDisplayString(); // this includes namespace
+                var typeName = symbol.ToDisplayString(); // includes namespace
                 permissionMappings.Add((typeName, perms));
             }
 
@@ -68,7 +75,7 @@ public class PermissionRegistryGenerator : IIncrementalGenerator
             sb.AppendLine();
             sb.AppendLine("namespace Citadel.SourceGen");
             sb.AppendLine("{");
-            sb.AppendLine("    internal sealed class PermissionMetadataProvider: IPermissionMetadataProvider");
+            sb.AppendLine("    internal sealed class PermissionMetadataProvider : IPermissionMetadataProvider");
             sb.AppendLine("    {");
             sb.AppendLine("        private static readonly Dictionary<Type, List<string>> _permissionsByType = new()");
             sb.AppendLine("        {");
@@ -82,9 +89,9 @@ public class PermissionRegistryGenerator : IIncrementalGenerator
             sb.AppendLine();
             sb.AppendLine("        public IReadOnlyList<string> GetPermissionsFor(Type type)");
             sb.AppendLine("        {");
-            sb.AppendLine("           if (_permissionsByType.TryGetValue(type, out var perms))");
-            sb.AppendLine("              return perms;");
-            sb.AppendLine("           return [];");
+            sb.AppendLine("            if (_permissionsByType.TryGetValue(type, out var perms))");
+            sb.AppendLine("                return perms;");
+            sb.AppendLine("            return [];");
             sb.AppendLine("        }");
             sb.AppendLine("    }");
             sb.AppendLine("}");

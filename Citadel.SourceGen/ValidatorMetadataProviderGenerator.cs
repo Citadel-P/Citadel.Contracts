@@ -6,12 +6,24 @@ using System.Text;
 
 namespace SourceGen;
 
+/// <summary>
+/// Generates metadata providers for validators and error factories in the Citadel.Application layer. 
+/// This generator scans for request types with nested <c>Validator</c> classes that inherit from FluentValidation.AbstractValidator<T>,
+/// and for request types implementing IQuery<Result> or <c>ICommand<Result>. It emits:
+///   * ValidatorMetadataProvider: Enables runtime resolution of validators for request types.
+///   * ErrorFactoryProvider: Provides error result factories for request types, supporting consistent error handling.
+/// </summary>
 [Generator]
 public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // Finds all types that define an inner 'Validator' class
+        var assemblyNameProvider = context.CompilationProvider
+            .Select((compilation, _) => compilation.AssemblyName);
+
+        var shouldGenerate = assemblyNameProvider
+            .Select((name, _) => name == "Citadel.Application");
+
         var validatorCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (s, _) => s is TypeDeclarationSyntax,
@@ -19,18 +31,28 @@ public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
             .Where(static node => node.Members.OfType<TypeDeclarationSyntax>()
                 .Any(inner => inner.Identifier.Text == "Validator"));
 
-        // Finds all declared classes or records (used for error factory)
         var requestCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (s, _) => s is ClassDeclarationSyntax or RecordDeclarationSyntax,
                 transform: static (ctx, _) => (TypeDeclarationSyntax)ctx.Node)
             .Where(static node => node is not null);
 
-        var validatorCombined = context.CompilationProvider.Combine(validatorCandidates.Collect());
-        var requestCombined = context.CompilationProvider.Combine(requestCandidates.Collect());
+        var validatorCombined = shouldGenerate.Combine(context.CompilationProvider.Combine(validatorCandidates.Collect()));
+        var requestCombined = shouldGenerate.Combine(context.CompilationProvider.Combine(requestCandidates.Collect()));
 
-        context.RegisterSourceOutput(validatorCombined, GenerateValidatorMetadataProvider);
-        context.RegisterSourceOutput(requestCombined, GenerateErrorFactoryRegistry);
+        context.RegisterSourceOutput(validatorCombined, (spc, tuple) =>
+        {
+            var (shouldGen, (compilation, types)) = tuple;
+            if (!shouldGen) return;
+            GenerateValidatorMetadataProvider(spc, (compilation, types));
+        });
+
+        context.RegisterSourceOutput(requestCombined, (spc, tuple) =>
+        {
+            var (shouldGen, (compilation, types)) = tuple;
+            if (!shouldGen) return;
+            GenerateErrorFactoryRegistry(spc, (compilation, types));
+        });
     }
 
     private void GenerateValidatorMetadataProvider(SourceProductionContext spc, (Compilation compilation, ImmutableArray<TypeDeclarationSyntax> types) source)
