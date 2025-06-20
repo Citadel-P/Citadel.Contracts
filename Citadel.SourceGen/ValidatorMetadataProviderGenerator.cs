@@ -7,12 +7,15 @@ using System.Text;
 namespace SourceGen;
 
 /// <summary>
-/// Generates metadata providers for validators and error factories in the Citadel.Application layer. 
+/// Generates metadata providers for validators and error factories. 
 /// This generator scans for request types with nested <c>Validator</c> classes that inherit from FluentValidation.AbstractValidator<T>,
 /// and for request types implementing IQuery<Result> or <c>ICommand<Result>. It emits:
 ///   * ValidatorMetadataProvider: Enables runtime resolution of validators for request types.
 ///   * ErrorFactoryProvider: Provides error result factories for request types, supporting consistent error handling.
 /// </summary>
+/// <remarks>
+/// This generator emits code only when building the Citadel.Application & Citadel.Agent.SDK projects.
+/// </remarks>
 [Generator]
 public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
 {
@@ -22,7 +25,7 @@ public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
             .Select((compilation, _) => compilation.AssemblyName);
 
         var shouldGenerate = assemblyNameProvider
-            .Select((name, _) => name == "Citadel.Application");
+            .Select((name, _) => name == "Citadel.Application" || name == "Citadel.Agent.SDK");
 
         var validatorCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
