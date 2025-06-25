@@ -1,0 +1,10 @@
+{
+    "openApiPath": "./v1.49.yaml",
+    "namespace": "Hosting.DockerClient",
+    "outputFilename": "./DockerClientApi.cs",
+    "naming": {
+        "useOpenApiTitle": false,
+        "interfaceName": "DockerClient"
+    },
+    "useCancellationTokens": true
+}

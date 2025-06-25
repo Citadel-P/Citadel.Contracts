@@ -14,7 +14,7 @@ namespace SourceGen;
 ///   * ErrorFactoryProvider: Provides error result factories for request types, supporting consistent error handling.
 /// </summary>
 /// <remarks>
-/// This generator emits code only when building the Citadel.Application & Citadel.Agent.SDK projects.
+/// This generator emits code only when building the Citadel.Application & Citadel.Agent.Application projects.
 /// </remarks>
 [Generator]
 public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
@@ -25,7 +25,7 @@ public sealed class ValidatorMetadataProviderGenerator : IIncrementalGenerator
             .Select((compilation, _) => compilation.AssemblyName);
 
         var shouldGenerate = assemblyNameProvider
-            .Select((name, _) => name == "Citadel.Application" || name == "Citadel.Agent.SDK");
+            .Select((name, _) => name == "Citadel.Application" || name == "Citadel.Agent.Application");
 
         var validatorCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
