@@ -1,4 +1,5 @@
-﻿using Hosting.DockerClient.Models;
+﻿using Hosting.Common;
+using Hosting.DockerClient.Models;
 
 namespace Hosting.DockerClient.Mappers;
 

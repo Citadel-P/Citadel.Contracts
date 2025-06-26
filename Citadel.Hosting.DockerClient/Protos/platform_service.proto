@@ -2,6 +2,7 @@ syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
 import "Common/platform_model.proto";
+import "Common/container_model.proto";
 
 package citadel.agent.platforms.v1;
 
@@ -10,6 +11,7 @@ service PlatformService {
     rpc CheckHealth (google.protobuf.Empty) returns (CheckHealthResponse);
 
     rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsResponse);
+    rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventResponse);
 }
 
 message PlatformStatsRequest {
@@ -30,4 +32,26 @@ message PlatformStatsResponse {
     sint64 imageCount = 7;
     sint64 memTotal = 8;
 	citadel.agent.common.v1.PlatformStatMessage stat = 9;
+}
+
+message DaemonEventResponse {
+    string id = 1;
+    string action = 2; 
+    string containerId = 3;
+    EventMessageType eventMessageType = 4;
+    citadel.agent.common.v1.ContainerMessage container = 5;
+}
+
+enum EventMessageType {
+     Builder = 0;
+     Config = 1;
+     Container = 2;
+     Daemon = 3;
+     Image = 4;
+     Network = 5;
+     Node = 6;
+     Plugin = 7;
+     Secret = 8;
+     Service = 9;
+     Volume = 10;
 }

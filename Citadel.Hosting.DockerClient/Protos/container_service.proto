@@ -14,7 +14,6 @@ service ContainerService {
   rpc Delete (DeleteContainerRequest) returns (google.protobuf.Empty);
   rpc Inspect (InspectContainerRequest) returns (citadel.agent.common.v1.InspectContainerResponse);
 
-  rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventResponse);
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
   rpc StreamContainerStats (ContainerStatsRequest) returns (stream ContainerStatsResponse);
 }
@@ -42,14 +41,6 @@ message InspectContainerRequest {
     string containerId = 1;
 }
 
-message DaemonEventResponse {
-    string id = 1;
-    string action = 2; 
-    string containerId = 3;
-    EventMessageType eventMessageType = 4;
-    citadel.agent.common.v1.ContainerMessage container = 5;
-}
-
 message ContainerLogResponse {
     string log = 1;
 }
@@ -69,20 +60,6 @@ message ContainersActionReply {
 
 message OptionChain {
     map<string, bool> options = 1;
-}
-
-enum EventMessageType {
-     Builder = 0;
-     Config = 1;
-     Container = 2;
-     Daemon = 3;
-     Image = 4;
-     Network = 5;
-     Node = 6;
-     Plugin = 7;
-     Secret = 8;
-     Service = 9;
-     Volume = 10;
 }
 
 enum RequestedLogAction {

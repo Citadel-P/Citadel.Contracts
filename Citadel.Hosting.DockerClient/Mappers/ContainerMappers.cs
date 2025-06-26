@@ -1,4 +1,4 @@
-﻿using Hosting.DockerClient.Models;
+﻿using Hosting.DockerClient.Models.Containers;
 
 namespace Hosting.DockerClient.Mappers;
 

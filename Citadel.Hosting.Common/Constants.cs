@@ -1,4 +1,6 @@
-﻿namespace Hosting.Common;
+﻿using System.Reflection;
+
+namespace Hosting.Common;
 
 public static class Constants
 {
@@ -13,4 +15,14 @@ public static class Constants
     public const string DefaultImagesDefinitionsPath = "./data/default.docker.images.json";
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";
+
+    public static string GetAssemblyVersion
+    {
+        get
+        {
+            var version = Assembly.GetEntryAssembly()?.GetName().Version;
+            return $"{version?.Major}.{version?.Minor}.{version?.Build}";
+        }
+    }
+
 }

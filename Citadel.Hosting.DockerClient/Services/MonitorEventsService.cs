@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models;
+using Hosting.DockerClient.Models.Containers;
 using Hosting.DockerClient.Serializer;
 
 namespace Hosting.DockerClient.Services;

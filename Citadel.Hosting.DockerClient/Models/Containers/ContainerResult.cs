@@ -1,4 +1,4 @@
-﻿namespace Hosting.DockerClient.Models;
+﻿namespace Hosting.DockerClient.Models.Containers;
 
 public sealed record ContainerResult(
     string Id,
