@@ -22,6 +22,7 @@ public static class Configuration
             .ConfigurePrimaryHttpMessageHandler(SocketFactory.CreateMessageHandler);
 
         services
+            .AddMemoryCache()
             .AddSingleton<ICacheService, CacheService>()
             .AddSingleton<IImageService, ImageService>()
             .AddSingleton<IStreamService, StreamService>()
