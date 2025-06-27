@@ -156,6 +156,15 @@ public partial class FilterJsonContext : JsonSerializerContext
 {
 }
 
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Default)]
+[JsonSerializable(typeof(JSONMessage))]
+[JsonSerializable(typeof(JSONProgress))]
+[JsonSerializable(typeof(JSONError))]
+public partial class PullImageJsonContext : JsonSerializerContext
+{
+}
+
+
 internal static class SDKContext
 {
     public static readonly JsonSerializerOptions JsonSerializerOptions = JsonOptions();

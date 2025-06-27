@@ -23,6 +23,7 @@ public static class Configuration
 
         services
             .AddSingleton<ICacheService, CacheService>()
+            .AddSingleton<IImageService, ImageService>()
             .AddSingleton<IStreamService, StreamService>()
             .AddSingleton<IPlatformService, PlatformService>()
             .AddSingleton<IContainerService, ContainerService>()
