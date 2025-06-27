@@ -1,4 +1,4 @@
-﻿namespace Hosting.DockerClient.Models;
+﻿namespace Hosting.DockerClient.Models.Platforms;
 
 public sealed record PlatformInfoResult(
     string Id,
@@ -22,22 +22,15 @@ public sealed record PlatformInfoResult(
     SwarmInfoResult? SwarmInfo,
     PlatformStatResult? PlatformStatistics = null);
 
-
-public sealed record SwarmInfoResult(
-    string NodeId,
-    string NodeAddress,
-    string LocalNodeState,
-    bool ControlAvailable,
-    string? Error,
-    IEnumerable<SwarmPeerResult> RemoteManagers,
-    long Nodes,
-    long Managers);
-
-public sealed record SwarmPeerResult(string NodeId, string Address);
-
-public sealed record PlatformStatResult(
-    double MemoryUsage,
-    double CpuUsage,
-    double RxBytes,
-    double TxBytes);
-
+public sealed record PlatformStreamResult (
+    int NetworkCount,
+    int VolumeCount,
+    long ContainerCount,
+    long ContainersRunning,
+    long ContainersPaused,
+    long ContainersStopped,
+    long ImageCount,
+    long CpuCount,
+    long MemoryTotal,
+    PlatformStatResult PlatformStatistics
+    );

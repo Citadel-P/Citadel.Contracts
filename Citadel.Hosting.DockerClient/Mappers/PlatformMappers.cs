@@ -1,5 +1,5 @@
 ﻿using Hosting.Common;
-using Hosting.DockerClient.Models;
+using Hosting.DockerClient.Models.Platforms;
 
 namespace Hosting.DockerClient.Mappers;
 
@@ -46,4 +46,20 @@ internal static class PlatformMappers
         );
     }
 
+    public static PlatformStreamResult Map(this PlatformInfoResult platformInfo)
+    {
+        return new PlatformStreamResult
+        (
+            CpuCount: platformInfo.CpuCount,
+            ImageCount: platformInfo.ImageCount,
+            VolumeCount: platformInfo.VolumeCount,
+            MemoryTotal: platformInfo.MemoryTotal,
+            NetworkCount: platformInfo.NetworkCount,
+            ContainerCount: platformInfo.ContainerCount,
+            ContainersPaused: platformInfo.ContainersPaused,
+            ContainersStopped: platformInfo.ContainersStopped,
+            ContainersRunning: platformInfo.ContainersRunning,
+            PlatformStatistics: platformInfo.PlatformStatistics
+        );
+    }
 }

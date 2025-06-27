@@ -1,7 +1,8 @@
-﻿using Hosting.Common.ErrorTypes;
+﻿using System.Runtime.CompilerServices;
+using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
-using Hosting.DockerClient.Models;
+using Hosting.DockerClient.Models.Platforms;
 using LightResults;
 using Refit;
 
@@ -9,11 +10,28 @@ namespace Hosting.DockerClient.Services;
 
 public interface IPlatformService
 {
+    Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken);
     Task<Result<PlatformInfoResult>> GetPlatformInfo(CancellationToken cancellationToken);
+    Task<PlatformStatResult> GetSystemStats(long memTotal, CancellationToken cancellationToken);
+
+    IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
 internal class PlatformService(IDockerClient dockerClient, IContainerService containerService) : IPlatformService
 {
+    public async Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dockerClient.SystemPing(cancellationToken);
+            return new HealthCheckResult(true);
+        }
+        catch
+        {
+            return new HealthCheckResult(false);
+        }
+    }
+
     public async Task<Result<PlatformInfoResult>> GetPlatformInfo(CancellationToken cancellationToken)
     {
         try
@@ -21,7 +39,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             var sysInfo = await dockerClient.SystemInfo(cancellationToken);
             var networksTsk = dockerClient.NetworkList(null, cancellationToken);
             var volumesTsk = dockerClient.VolumeList(null, cancellationToken);
-            var statsTsk = GetSystemStats(sysInfo.MemTotal, cancellationToken);
+            var statsTsk = GetSystemStats(sysInfo.MemTotal ?? 0, cancellationToken);
 
             var stats = await statsTsk;
             var networks = await networksTsk;
@@ -54,7 +72,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         }
     }
 
-    private async Task<PlatformStatResult> GetSystemStats(long? memTotal, CancellationToken cancellationToken)
+    public async Task<PlatformStatResult> GetSystemStats(long memTotal, CancellationToken cancellationToken)
     {
         double totalMemoryUsage = 0;
         double totalCpuUsage = 0;
@@ -71,7 +89,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             if (containerStat != null)
             {
                 return new PlatformStatResult(
-                    (containerStat.MemoryUsage / memTotal) * 100.0 ?? 0,
+                    memTotal > 0 ? (containerStat.MemoryUsage / memTotal) * 100.0 : 0,
                     containerStat.CpuUsage,
                     containerStat.RxBytes,
                     containerStat.TxBytes
@@ -90,4 +108,19 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         }
         return new PlatformStatResult(totalMemoryUsage, totalCpuUsage, totalRxBytes, totalTxBytes);
     }
+
+    public async IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var platform = await GetPlatformInfo(cancellationToken);
+            if (platform.IsSuccess(out var platformInfo))
+            {
+                yield return platformInfo.Map();
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(intervalMs), cancellationToken);
+        }
+    }
+
 }

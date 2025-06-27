@@ -1,7 +1,6 @@
 ﻿using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Google.Api;
 using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
@@ -11,7 +10,6 @@ using LightResults;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.ObjectPool;
 using Refit;
-using static Google.Rpc.Context.AttributeContext.Types;
 
 namespace Hosting.DockerClient.Services;
 
