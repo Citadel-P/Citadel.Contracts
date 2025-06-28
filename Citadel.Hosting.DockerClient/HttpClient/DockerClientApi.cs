@@ -27,7 +27,7 @@ namespace Hosting.DockerClient
     /// if you were to regenerate this Docker client, you must keep the changes above
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("Refitter", "1.5.3.0")]
-    public partial interface IDockerClient
+    internal partial interface IDockerClient
     {
         /// <summary>List containers</summary>
         /// <remarks>

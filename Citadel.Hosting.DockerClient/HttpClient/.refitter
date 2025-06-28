@@ -2,6 +2,7 @@
     "openApiPath": "./v1.49.yaml",
     "namespace": "Hosting.DockerClient",
     "outputFilename": "./DockerClientApi.cs",
+    "typeAccessibility": "Internal",
     "naming": {
         "useOpenApiTitle": false,
         "interfaceName": "DockerClient"

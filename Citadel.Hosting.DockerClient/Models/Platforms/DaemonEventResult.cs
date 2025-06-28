@@ -1,6 +1,6 @@
 ﻿using Hosting.DockerClient.Models.Containers;
 
-namespace Hosting.DockerClient.Models;
+namespace Hosting.DockerClient.Models.Platforms;
 
 public sealed record DaemonEventResult(
     string Id,
