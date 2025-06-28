@@ -122,5 +122,4 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             await Task.Delay(TimeSpan.FromMilliseconds(intervalMs), cancellationToken);
         }
     }
-
 }

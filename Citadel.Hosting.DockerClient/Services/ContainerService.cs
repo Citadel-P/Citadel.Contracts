@@ -347,9 +347,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     private static bool IsValidNumber(double value) =>
        !double.IsNaN(value) && !double.IsInfinity(value);
-
 }
-
 
 file class DictionaryPooledPolicy : PooledObjectPolicy<Dictionary<string, ContainerStatResult>>
 {
