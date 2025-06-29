@@ -6,7 +6,9 @@ using Microsoft.Extensions.Logging;
 namespace Hosting.Middlewares;
 
 /// <summary>
-/// Middleware responsible of handling application exceptions
+/// Middleware that intercepts unhandled exceptions during HTTP request processing,
+/// logs them with appropriate severity, and generates standardized error responses
+/// using Problem Details.
 /// </summary>
 internal sealed class UnhandledExceptionMiddleware(RequestDelegate next)
 {
@@ -19,7 +21,7 @@ internal sealed class UnhandledExceptionMiddleware(RequestDelegate next)
         catch (InvalidEnumValueException ex)
         {
             logger.LogWarning(ex, "Request finished in error with Status 400.");
-            await WrightResponse(context, ex, StatusCodes.Status400BadRequest, "Invalid JSON input");
+            await WriteResponse(context, ex, StatusCodes.Status400BadRequest, "Invalid JSON input");
         }
         catch (Exception ex)
         {
@@ -32,17 +34,17 @@ internal sealed class UnhandledExceptionMiddleware(RequestDelegate next)
             if (context.RequestAborted.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Request finished in error with Status 499.");
-                await WrightResponse(context, ex, StatusCodes.Status499ClientClosedRequest);
+                await WriteResponse(context, ex, StatusCodes.Status499ClientClosedRequest);
             }
             else
             {
                 logger.LogCritical(ex, "Request finished in fatal error with Status 500.");
-                await WrightResponse(context, ex, StatusCodes.Status500InternalServerError);
+                await WriteResponse(context, ex, StatusCodes.Status500InternalServerError);
             }
         }
     }
 
-    private static async Task WrightResponse(HttpContext context, Exception ex, int statusCode, string? title = null)
+    private static async Task WriteResponse(HttpContext context, Exception ex, int statusCode, string? title = null)
     {
         if (statusCode == 499) return;
 
