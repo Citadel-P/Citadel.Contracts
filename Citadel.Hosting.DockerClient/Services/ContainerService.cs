@@ -165,11 +165,11 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
     {
         return command.Action switch
         {
-            ContainerAction.START => await Exec(Start, command.ContainersIds, cancellationToken),
-            ContainerAction.STOP => await Exec(Stop, command.ContainersIds, cancellationToken),
-            ContainerAction.PAUSE => await Exec(Pause, command.ContainersIds, cancellationToken),
-            ContainerAction.RESTART => await Exec(Restart, command.ContainersIds, cancellationToken),
-            ContainerAction.UNPAUSE => await Exec(UnPause, command.ContainersIds, cancellationToken),
+            ContainerAction.START => await Exec(Start, command.ContainerIds, cancellationToken),
+            ContainerAction.STOP => await Exec(Stop, command.ContainerIds, cancellationToken),
+            ContainerAction.PAUSE => await Exec(Pause, command.ContainerIds, cancellationToken),
+            ContainerAction.RESTART => await Exec(Restart, command.ContainerIds, cancellationToken),
+            ContainerAction.UNPAUSE => await Exec(UnPause, command.ContainerIds, cancellationToken),
             _ => throw new NotImplementedException()
         };
 
@@ -215,7 +215,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                 MaxDegreeOfParallelism = Environment.ProcessorCount,
                 CancellationToken = cancellationToken
             };
-            await Parallel.ForEachAsync(command.ContainersIds, parallelOptions,
+            await Parallel.ForEachAsync(command.ContainerIds, parallelOptions,
                 async (id, cancellationToken) =>
                 {
                     await dockerClient.ContainerDelete(id, command.V, command.Force, command.Link, cancellationToken);

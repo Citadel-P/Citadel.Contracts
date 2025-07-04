@@ -1,6 +1,6 @@
 ﻿namespace Hosting.DockerClient.Models.Containers;
 
-public sealed record PatchContainersCommand(string[] ContainersIds, ContainerAction Action);
+public sealed record PatchContainersCommand(string[] ContainerIds, ContainerAction Action);
 
 public enum ContainerAction
 {
