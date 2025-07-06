@@ -17,17 +17,17 @@ public static class CitadelWebApplicationBuilder
     /// <summary>
     /// Create the <see cref="WebApplication"/> instance
     /// </summary>
-    public static void Create(
+    public static async Task Create(
         string[] args,
         CitadelWebApplicationOptions? options = null)
     {
-        WebApplication
+        await WebApplication
                 .CreateSlimBuilder(args)
                 .WithSerilog()
                 .AddServices(options)
                 .Build()
                 .Configure(options)
-                .Run();
+                .RunAsync();
     }
 
     internal static WebApplicationBuilder AddServices(this WebApplicationBuilder builder, CitadelWebApplicationOptions? options = null)

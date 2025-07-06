@@ -9,6 +9,7 @@ public static class Constants
         public const string ProblemContentType = "application/problem+json";
     }
 
+    public const string LocalDockerHostUrl = "http://localhost.docker";
     public const string JwtFilePath = "./data/jwtsecret";
     public const string DbFilePath = "./data/citadel.db";
     public const string LogPath = "./data/logs";
