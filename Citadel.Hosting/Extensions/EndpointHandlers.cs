@@ -40,7 +40,7 @@ public static class EndpointHandlers
             : HandleFailure(result);
     }
 
-    public static async Task<Results<Ok<TView>, ProblemHttpResult>> HandleResults<TModel, TPermission, TView>(Result<TModel> result, TPermission permission, Func<TModel, TPermission, Task<TView>> mapper)
+    public static async Task<Results<Ok<TView>, ProblemHttpResult>> HandleResult<TModel, TPermission, TView>(Result<TModel> result, TPermission permission, Func<TModel, TPermission, Task<TView>> mapper)
         where TModel : class
         where TPermission: class
     {
