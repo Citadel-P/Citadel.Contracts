@@ -7,6 +7,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 	ProjectSection(SolutionItems) = preProject
 		Directory.Build.props = Directory.Build.props
 		Directory.Packages.props = Directory.Packages.props
+		version.json = version.json
 	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Citadel.Hosting", "Citadel.Hosting\Citadel.Hosting.csproj", "{DAF6DF42-BA6A-452F-A1A2-92B851725D7B}"
@@ -14,6 +15,8 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Citadel.Hosting.Common", "Citadel.Hosting.Common\Citadel.Hosting.Common.csproj", "{30B5ED6C-D81D-48CA-85DE-F3BFFC52FE2B}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Citadel.SourceGen", "Citadel.SourceGen\Citadel.SourceGen.csproj", "{E7E8110B-AAE2-FEFA-BD7E-83B1434954E5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Citadel.Hosting.DockerClient", "Citadel.Hosting.DockerClient\Citadel.Hosting.DockerClient.csproj", "{4D1C0ABC-5CE4-4304-858C-22F4CF9A3C48}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -33,6 +36,10 @@ Global
 		{E7E8110B-AAE2-FEFA-BD7E-83B1434954E5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E7E8110B-AAE2-FEFA-BD7E-83B1434954E5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E7E8110B-AAE2-FEFA-BD7E-83B1434954E5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4D1C0ABC-5CE4-4304-858C-22F4CF9A3C48}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4D1C0ABC-5CE4-4304-858C-22F4CF9A3C48}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4D1C0ABC-5CE4-4304-858C-22F4CF9A3C48}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4D1C0ABC-5CE4-4304-858C-22F4CF9A3C48}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -13,10 +13,16 @@
 		<PackageVersion Include="Grpc.StatusProto" Version="2.71.0" />
 		<PackageVersion Include="Mediator.Abstractions" Version="3.0.0-preview.65" />
 		<PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.0.0" />
+		
+		<!-- Http client -->
+		<PackageVersion Include="Refit" Version="8.0.0" />
+		<PackageVersion Include="Refit.HttpClientFactory" Version="8.0.0" />
 
 		<!--Source Gen -->
 		<PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="4.14.0" />
 		<PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
 
+		<!--Versioning-->
+		<PackageVersion Include="Nerdbank.GitVersioning" Version="3.7.115" />
 	</ItemGroup>	
 </Project>
