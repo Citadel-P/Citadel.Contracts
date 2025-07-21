@@ -14,5 +14,6 @@
 	 <RepositoryType>git</RepositoryType>
 	 <RepositoryUrl>https://github.com/Citadel-P/Citadel.Contracts</RepositoryUrl>
 	 <PublishRepositoryUrl>true</PublishRepositoryUrl>
+	 <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 </Project>
