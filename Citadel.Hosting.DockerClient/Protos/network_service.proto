@@ -19,8 +19,8 @@ message CreateNetworkRequest {
 	google.protobuf.BoolValue attachable = 5;
 	google.protobuf.BoolValue ingress = 6;
 	google.protobuf.BoolValue configOnly = 7;
-	optional ConfigFromMessage configFrom = 8;
-	optional IPAMMessage ipam = 9;
+	ConfigFromMessage configFrom = 8;
+	IPAMMessage ipam = 9;
 	google.protobuf.BoolValue enableIPv6 = 10;
 	google.protobuf.BoolValue enableIPv4 = 11;
 	map<string, string> options = 12;
