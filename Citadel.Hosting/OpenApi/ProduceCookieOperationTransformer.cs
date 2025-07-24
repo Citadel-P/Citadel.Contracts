@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.OpenApi;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 
 namespace Hosting.OpenApi;
 // OAS 3.0.1 does not support multiple Set-Cookie see https://github.com/OAI/OpenAPI-Specification/issues/1237
@@ -11,7 +11,7 @@ public class ProduceCookieOperationTransformer : IOpenApiOperationTransformer
         if (context.Description.ActionDescriptor.EndpointMetadata.FirstOrDefault(s => s.GetType() == typeof(ProduceCookieAttribute)) is not ProduceCookieAttribute cookieAttribute)
             return Task.CompletedTask;
 
-        var cookieHeaders = new Dictionary<string, OpenApiHeader>();
+        var cookieHeaders = new Dictionary<string, IOpenApiHeader>();
 
         foreach (var description in cookieAttribute.Descriptions)
         {
@@ -20,21 +20,21 @@ public class ProduceCookieOperationTransformer : IOpenApiOperationTransformer
                 Description = description,
                 Schema = new OpenApiSchema
                 {
-                    Type = "string"
+                    Type = JsonSchemaType.String
                 }
             });
         }
         
-        var response = operation.Responses.FirstOrDefault(s => s.Key == "200");
-        if (response.Value == null)
+        var response = operation.Responses?.FirstOrDefault(s => s.Key == "200");
+        if (response?.Value == null)
         {
-            operation.Responses.Add("200", new OpenApiResponse { Headers = cookieHeaders });
+            operation.Responses?.Add("200", new OpenApiResponse { Headers = cookieHeaders });
         }
         else
         {
             foreach (var header in cookieHeaders)
             {
-                response.Value.Headers.Add(header.Key, header.Value);
+                response.Value.Value.Headers?.TryAdd(header.Key, header.Value);
             }
         }
         

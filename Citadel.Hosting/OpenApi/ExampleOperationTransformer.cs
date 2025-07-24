@@ -1,7 +1,6 @@
 ﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.OpenApi;
-using Microsoft.OpenApi.Models;
-
+using Microsoft.OpenApi;
 namespace Hosting.OpenApi;
 
 public class ExampleOperationTransformer : IOpenApiOperationTransformer
@@ -26,7 +25,7 @@ public class ExampleOperationTransformer : IOpenApiOperationTransformer
             var mediaType = mediaTypeEntry.Value;
             if (mediaType.Examples == null)
             {
-                mediaType.Examples = new Dictionary<string, OpenApiExample>();
+                mediaType.Examples = new Dictionary<string, IOpenApiExample>();
             }
 
             foreach (var exampleAttribute in examples)

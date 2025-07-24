@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.OpenApi;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 
 namespace Hosting.OpenApi;
 
@@ -22,7 +22,7 @@ public sealed class AddCookieOperationTransformer : IOpenApiOperationTransformer
                 Required = cookieAttribute.Required,
                 Schema = new OpenApiSchema
                 {
-                    Type = "string"
+                    Type = JsonSchemaType.String
                 }
             });
         }

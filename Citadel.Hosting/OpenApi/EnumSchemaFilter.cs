@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.OpenApi;
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
+using System.Text.Json.Nodes;
 
 namespace Hosting.OpenApi;
 
@@ -12,14 +12,19 @@ public class EnumSchemaFilter : IOpenApiSchemaTransformer
         if (type.IsEnum)
         {
             schema.Format = null;
-            schema.Type = "string";
-            schema.Enum.Clear();
+            if (schema.Enum is not null)
+            {
+                schema.Enum.Clear();
+            }
+            else schema.Enum = [];
+            schema.Type = JsonSchemaType.String;
             foreach (var enumValueInString in Enum.GetNames(type))
             {
-                schema.Enum.Add(new OpenApiString(enumValueInString));
+                schema.Enum.Add(JsonValue.Create(enumValueInString));
             }
         }
 
         return Task.CompletedTask;
     }
+
 }
