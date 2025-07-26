@@ -1,14 +1,15 @@
-﻿using System;
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hosting.Common.Converters;
+using Hosting.Common.ObjectPoolManager;
 using Hosting.Middlewares;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.ObjectPool;
 using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
@@ -51,6 +52,10 @@ public static class CitadelWebApplicationBuilder
             })
             .AddHttpContextAccessor()
             .AddProblemDetails();
+
+        builder.Services
+            .AddSingleton<IObjectPoolManager, ObjectPoolManager>()
+            .AddSingleton<ObjectPoolProvider, DefaultObjectPoolProvider>();
 
         options?.WithServices?.Invoke(builder);
         return builder;

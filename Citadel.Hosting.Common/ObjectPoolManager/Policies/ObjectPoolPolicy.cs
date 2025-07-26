@@ -1,6 +1,6 @@
 using Microsoft.Extensions.ObjectPool;
 
-namespace Hosting.Common.Utils;
+namespace Hosting.Common.ObjectPoolManager.Policies;
 
 public class ObjectPoolPolicy<T> : PooledObjectPolicy<T> where T : class, new()
 {
