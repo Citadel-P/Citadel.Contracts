@@ -1,6 +1,7 @@
 ﻿using Hosting.Common.ObjectPoolManager.Policies;
 using Hosting.DockerClient.Factories;
 using Hosting.DockerClient.Models.Containers;
+using Hosting.DockerClient.Models.Platforms;
 using Hosting.DockerClient.Serializer;
 using Hosting.DockerClient.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,8 @@ public static class Configuration
             .AddSingleton<IPlatformService, PlatformService>()
             .AddSingleton<IContainerService, ContainerService>()
             .AddSingleton<IMonitorEventsService, MonitorEventsService>()
+            .AddSingleton<IPooledObjectPolicy<PlatformStatResult>, ObjectPoolPolicy<PlatformStatResult>>()
+            .AddSingleton<IPooledObjectPolicy<Dictionary<string, List<string>>>, DictionaryPooledPolicy<string, List<string>>>()
             .AddSingleton<IPooledObjectPolicy<Dictionary<string, ContainerStatResult>>, DictionaryPooledPolicy<string, ContainerStatResult>>();
 
         return services;

@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Hosting.Common.ObjectPoolManager;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Containers;
 using Hosting.DockerClient.Models.Platforms;
@@ -14,6 +15,7 @@ public interface IMonitorEventsService
 
 internal class MonitorEventsService(
     IDockerClient dockerClient,
+    IObjectPoolManager objectPoolManager,
     IContainerService containerService,
     IStreamService streamUtilService,
     ICacheService cacheService) : IMonitorEventsService
@@ -50,41 +52,49 @@ internal class MonitorEventsService(
             return null;
 
         var containerStat = IsContainerOffline(@event.Action)
-            ? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryUsage: 0, RxBytes: 0, TxBytes: 0)
+            ? new ContainerStatResult(cpuUsage: 0, memoryLimit: 0, memoryUsage: 0, rxBytes: 0, txBytes: 0)
             : await GetContainerStats(@event.Actor.ID, cancellationToken);
 
         var container = new ContainerResult
         (
-            Id: @event.Actor.ID, 
-            ContainerStat: containerStat
+            id: @event.Actor.ID, 
+            containerStat: containerStat
         );
 
         if (@event.Action != "destroy")
         {
-            var filters = new Dictionary<string, List<string>>
+            var filters = objectPoolManager.Get<Dictionary<string, List<string>>>();
+            filters.Clear();
+            filters["id"] = [@event.Actor.ID];
+            try
             {
-                ["id"] = [@event.Actor.ID]
-            };
-
-            await Task.Delay(500, cancellationToken);
-            var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
-            container = ContainerMappers.Map(containerList.First());
+                await Task.Delay(500, cancellationToken);
+                var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
+                if (containerList is List<ContainerSummary> list && list.Count > 0)
+                {
+                    container = ContainerMappers.Map(list[0]);
+                }
+            }
+            finally             
+            {
+                objectPoolManager.Return(filters);
+            }
         }
 
         return new DaemonEventResult
         (
-            Id: await cacheService.GetDaemonId(cancellationToken),
-            Action: @event.Action,
-            ContainerId: @event.Actor.ID,
-            Type: EventMessageType.Container,
-            Container: container
+            id: await cacheService.GetDaemonId(cancellationToken),
+            action: @event.Action,
+            containerId: @event.Actor.ID,
+            type: EventMessageType.Container,
+            container: container
         );
     }
 
     private async Task<ContainerStatResult> GetContainerStats(string containerId, CancellationToken cancellationToken)
     {
         var containerStat = await containerService.GetStats(containerId, cancellationToken);
-        return containerStat ?? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryUsage: 0, RxBytes: 0, TxBytes: 0 );
+        return containerStat ?? new ContainerStatResult(cpuUsage: 0, memoryLimit: 0, memoryUsage: 0, rxBytes: 0, txBytes: 0 );
     }
 
     private void HandleImageEvent(EventMessage message)

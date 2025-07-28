@@ -1,5 +1,7 @@
 ﻿using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Hosting.Common.ErrorTypes;
+using Hosting.Common.ObjectPoolManager;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Platforms;
@@ -12,12 +14,11 @@ public interface IPlatformService
 {
     Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken);
     Task<Result<PlatformInfoResult>> GetPlatformInfo(CancellationToken cancellationToken);
-    Task<PlatformStatResult> GetSystemStats(long memTotal, CancellationToken cancellationToken);
 
     IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
-internal class PlatformService(IDockerClient dockerClient, IContainerService containerService) : IPlatformService
+internal class PlatformService(IDockerClient dockerClient, IContainerService containerService, IObjectPoolManager objectPoolManager) : IPlatformService
 {
     public async Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken)
     {
@@ -41,7 +42,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             var volumesTsk = dockerClient.VolumeList(null, cancellationToken);
             var statsTsk = GetSystemStats(sysInfo.MemTotal ?? 0, cancellationToken);
 
-            var stats = await statsTsk;
+            using var stats = await statsTsk;
             var networks = await networksTsk;
             var volumes = await volumesTsk;
 
@@ -51,13 +52,12 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
                 NetworkCount = Convert.ToInt16(networks.Count),
                 VolumeCount = Convert.ToInt16(volumes.Volumes.Count),
                 CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-                PlatformStatistics = new PlatformStatResult
-                (
-                    MemoryUsage: stats.MemoryUsage,
-                    CpuUsage: stats.CpuUsage,
-                    RxBytes: stats.RxBytes,
-                    TxBytes: stats.TxBytes
-                )
+                PlatformStatistics = new PlatformStatResult(
+                    memoryUsage: stats.Value.MemoryUsage,
+                    cuUsage: stats.Value.CpuUsage,
+                    rxBytes: stats.Value.RxBytes,
+                    txBytes: stats.Value.TxBytes
+                    )
             };
             
             return message;
@@ -72,41 +72,56 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         }
     }
 
-    public async Task<PlatformStatResult> GetSystemStats(long memTotal, CancellationToken cancellationToken)
+    private async Task<PooledHandle<PlatformStatResult>> GetSystemStats(long memTotal, CancellationToken cancellationToken)
     {
-        double totalMemoryUsage = 0;
-        double totalCpuUsage = 0;
-        double totalRxBytes = 0;
-        double totalTxBytes = 0;
-
-        // Fetch containers
         var containers = await dockerClient.ContainerList(null, null, null, null, cancellationToken);
-
-        // Process containers in parallel
-        var results = await Task.WhenAll(containers.Select(async container =>
+        var channel = Channel.CreateBounded<PlatformStatResult>(new BoundedChannelOptions(containers.Count)
         {
-            var containerStat = await containerService.GetStats(container.Id, cancellationToken);
-            if (containerStat != null)
+            FullMode = BoundedChannelFullMode.Wait
+        });
+
+        var producer = Task.Run(async () =>
+        {
+            await Parallel.ForEachAsync(containers, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (container, ct) =>
             {
-                return new PlatformStatResult(
-                    memTotal > 0 ? (containerStat.MemoryUsage / memTotal) * 100.0 : 0,
-                    containerStat.CpuUsage,
-                    containerStat.RxBytes,
-                    containerStat.TxBytes
-                );
-            }
-            return new PlatformStatResult(0, 0, 0, 0);
-        }));
+                var containerStat = await containerService.GetStats(container.Id, ct);
+                var result = objectPoolManager.Get<PlatformStatResult>();
+                if (containerStat != null)
+                {
+                    result.ReInitialize(
+                        memoryUsage: memTotal > 0 ? (containerStat.MemoryUsage / memTotal) * 100.0 : 0,
+                        cpuUsage: containerStat.CpuUsage,
+                        rxBytes: containerStat.RxBytes,
+                        txBytes: containerStat.TxBytes);
+                }
+                else
+                {
+                    result.Reset();
+                }
+                await channel.Writer.WriteAsync(result, ct);
+            });
 
-        // Aggregate results
-        foreach (var result in results)
+            channel.Writer.Complete();
+        }, cancellationToken);
+
+        var pooledTotalStats = objectPoolManager.GetPooled<PlatformStatResult>();
+        var totalStats = pooledTotalStats.Value;
+        totalStats.Reset();
+
+        await foreach (var result in channel.Reader.ReadAllAsync(cancellationToken))
         {
-            totalMemoryUsage += result.MemoryUsage;
-            totalCpuUsage += result.CpuUsage;
-            totalRxBytes += result.RxBytes;
-            totalTxBytes += result.TxBytes;
+            totalStats.ReInitialize(
+                memoryUsage: totalStats.MemoryUsage + result.MemoryUsage,
+                cpuUsage: totalStats.CpuUsage + result.CpuUsage,
+                rxBytes: totalStats.RxBytes + result.RxBytes,
+                txBytes: totalStats.TxBytes + result.TxBytes);
+
+            objectPoolManager.Return(result);
         }
-        return new PlatformStatResult(totalMemoryUsage, totalCpuUsage, totalRxBytes, totalTxBytes);
+
+        await producer;
+
+        return pooledTotalStats;
     }
 
     public async IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)

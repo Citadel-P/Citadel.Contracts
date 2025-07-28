@@ -104,15 +104,8 @@ public sealed class PooledHandleWrapperPolicy<T> : PooledObjectPolicy<PooledHand
 /// <summary>
 /// Allows creating objects using a factory function, useful for cases where the object should not expose parameterless constructor.
 /// </summary>
-public sealed class FuncObjectPolicy<T> : PooledObjectPolicy<T> where T : class
+public sealed class FuncObjectPolicy<T>(Func<T> factory) : PooledObjectPolicy<T> where T : class
 {
-    private readonly Func<T> _factory;
-
-    public FuncObjectPolicy(Func<T> factory)
-    {
-        _factory = factory;
-    }
-
-    public override T Create() => _factory();
+    public override T Create() => factory();
     public override bool Return(T obj) => true;
 }

@@ -27,7 +27,6 @@ public interface IContainerService
 
 internal class ContainerService(IDockerClient dockerClient, IStreamService streamUtilService, ICacheService cacheService, IObjectPoolManager objectPoolManager, ILogger<ContainerService> logger) : IContainerService
 {
-    
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(10);
 
     public async Task<ContainerStatResult?> GetStats(string containerId, CancellationToken cancellationToken)
@@ -63,11 +62,11 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
                     return new ContainerStatResult
                     (
-                        MemoryUsage: IsValidNumber(memoryUsage) ? memoryUsage : 0,
-                        MemoryLimit: IsValidNumber(memoryLimit) ? memoryLimit : 0,
-                        CpuUsage: IsValidNumber(cpuUsage) ? cpuUsage : 0,
-                        RxBytes: IsValidNumber(rxBytes) ? rxBytes : 0,
-                        TxBytes: IsValidNumber(txBytes) ? txBytes : 0
+                        memoryUsage: IsValidNumber(memoryUsage) ? memoryUsage : 0,
+                        memoryLimit: IsValidNumber(memoryLimit) ? memoryLimit : 0,
+                        cpuUsage: IsValidNumber(cpuUsage) ? cpuUsage : 0,
+                        rxBytes: IsValidNumber(rxBytes) ? rxBytes : 0,
+                        txBytes: IsValidNumber(txBytes) ? txBytes : 0
                     );
                 },
                 CacheDuration,
@@ -121,42 +120,33 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             return ex.ToError<IReadOnlyDictionary<string, ContainerResult>>();
         }
 
+        var result = new Dictionary<string, ContainerResult>(containerList.Count);
+        var runningContainers = new List<ContainerResult>();
+
+        foreach (var summary in containerList)
+        {
+            var containerResult = summary.Map();
+            result.Add(containerResult.Id, containerResult);
+            if (containerResult.State == ContainerSummaryState.Running)
+            {
+                runningContainers.Add(containerResult);
+            }
+        }
+
         var parallelOptions = new ParallelOptions
         {
             MaxDegreeOfParallelism = 4,
             CancellationToken = cancellationToken
         };
 
-        // Only process running containers
-        var mappedContainers = containerList.Map();
-        var runningContainers = mappedContainers.Where(s => s.State == ContainerSummaryState.Running).ToArray();
-
-        await Parallel.ForAsync(0, runningContainers.Length, parallelOptions, async (i, token) =>
+        await Parallel.ForEachAsync(runningContainers, parallelOptions, async (container, token) =>
         {
-            var container = runningContainers[i];
             var containerStat = await GetStats(container.Id, token);
             if (containerStat != null)
             {
-                runningContainers[i] = container with { ContainerStat = containerStat };
+                container.AppendStats(containerStat);
             }
         });
-
-        var runningById = runningContainers.ToDictionary(c => c.Id);
-        var mappedContainersArray = mappedContainers.ToArray();
-
-        for (int i = 0; i < mappedContainersArray.Length; i++)
-        {
-            if (runningById.TryGetValue(mappedContainersArray[i].Id, out var updated))
-            {
-                mappedContainersArray[i] = updated;
-            }
-        }
-
-        var result = new Dictionary<string, ContainerResult>(mappedContainersArray.Length);
-        foreach (var container in mappedContainersArray)
-        {
-            result[container.Id] = container;
-        }
 
         return result;
     }
@@ -177,10 +167,11 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         {
             try
             {
-                // Create tasks for each container action
-                var tasks = ids.Select(id => action(id, cancellationToken));
-
-                // Wait for all tasks to complete
+                var tasks = new List<Task>(ids.Length);
+                foreach (var id in ids)
+                {
+                    tasks.Add(action(id, cancellationToken));
+                }
                 await Task.WhenAll(tasks);
 
                 return Result.Success();
@@ -279,35 +270,49 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }  
     }
 
-    private async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> GetCurrentStatsSnapshotsAsync(
+    [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var containerPool = ArrayPool<ContainerSummary>.Shared;
+        var statsResultsPool = ArrayPool<Result<ContainerStatResult>>.Shared;
+
         while (!cancellationToken.IsCancellationRequested)
         {
             var pooled = objectPoolManager.GetPooled<Dictionary<string, ContainerStatResult>>();
             var dict = pooled.Value;
             dict.Clear();
 
-            var containers = (await dockerClient.ContainerList(false, null, null, null, cancellationToken))
-                .Where(c => c.State == ContainerSummaryState.Running)
-                .ToArray();
+            var containerList = await dockerClient.ContainerList(false, null, null, null, cancellationToken);
+            var containers = containerPool.Rent(containerList.Count);
+            var containerCount = 0;
 
-            var statsResultsPool = ArrayPool<Result<ContainerStatResult>>.Shared;
-            var statsResult = statsResultsPool.Rent(containers.Length);
+            foreach (var container in containerList)
+            {
+                if (container.State == ContainerSummaryState.Running)
+                {
+                    containers[containerCount++] = container;
+                }
+            }
+
+            if (containerCount == 0)
+            {
+                containerPool.Return(containers, clearArray: true);
+                yield return pooled;
+                continue;
+            }
+
+            var statsResult = statsResultsPool.Rent(containerCount);
 
             try
             {
-                await Parallel.ForAsync(0, containers.Length, new ParallelOptions
-                {
-                    MaxDegreeOfParallelism = 4,
-                    CancellationToken = cancellationToken
-                },
-                async (i, token) =>
-                {
-                    var containerStat = await GetStats(containers[i].Id, token);
-                    statsResult[i] = containerStat ?? Result.Failure<ContainerStatResult>(new InternalServerError("Stat missing"));
-                });
+                await Parallel.ForAsync(0, containerCount, new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+                    async (i, token) =>
+                    {
+                        var containerStat = await GetStats(containers[i].Id, token);
+                        statsResult[i] = containerStat ?? Result.Failure<ContainerStatResult>(new InternalServerError("Stat missing"));
+                    });
 
-                for (int i = 0; i < containers.Length; i++)
+                for (int i = 0; i < containerCount; i++)
                 {
                     if (statsResult[i].IsSuccess(out var stat))
                     {
@@ -317,9 +322,10 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             }
             finally
             {
+                containerPool.Return(containers, clearArray: true);
                 statsResultsPool.Return(statsResult, clearArray: true);
             }
-            
+
             yield return pooled;
         }
     }
