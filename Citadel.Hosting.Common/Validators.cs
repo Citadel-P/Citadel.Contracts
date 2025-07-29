@@ -10,7 +10,7 @@ public static partial class Validators
     private const int hashIdMinLength = 12;
     private const int hashIdMaxLength = 71;
     private const string hashIdRegex = "^[a-z0-9:]+$";
-    private const string identifierRegex = "^[a-zA-Z0-9-]+$";
+    private const string identifierRegex = "^[a-zA-Z0-9-_]+$";
     public const string UrlRegex = "[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)";
     private const string ipRangeOrSubnetRegex = @"^(?:\d{1,3}\.){3}\d{1,3}\/(?:[0-9]|[1-2][0-9]|3[0-2])$";
     private const string gatewayAddressRegex = @"^(?:\d{1,3}\.){3}\d{1,3}$";

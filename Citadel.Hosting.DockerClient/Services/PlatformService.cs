@@ -89,7 +89,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
                 if (containerStat != null)
                 {
                     result.ReInitialize(
-                        memoryUsage: memTotal > 0 ? (containerStat.MemoryUsage / memTotal) * 100.0 : 0,
+                        memoryUsage: memTotal > 0 ? (containerStat.MemoryActive / memTotal) * 100.0 : 0,
                         cpuUsage: containerStat.CpuUsage,
                         rxBytes: containerStat.RxBytes,
                         txBytes: containerStat.TxBytes);

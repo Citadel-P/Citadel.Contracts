@@ -52,7 +52,7 @@ internal class MonitorEventsService(
             return null;
 
         var containerStat = IsContainerOffline(@event.Action)
-            ? new ContainerStatResult(cpuUsage: 0, memoryLimit: 0, memoryUsage: 0, rxBytes: 0, txBytes: 0)
+            ? new ContainerStatResult(cpuUsage: 0, memoryLimit: 0, memoryActive: 0, memoryCache: 0, rxBytes: 0, txBytes: 0)
             : await GetContainerStats(@event.Actor.ID, cancellationToken);
 
         var container = new ContainerResult
@@ -94,7 +94,7 @@ internal class MonitorEventsService(
     private async Task<ContainerStatResult> GetContainerStats(string containerId, CancellationToken cancellationToken)
     {
         var containerStat = await containerService.GetStats(containerId, cancellationToken);
-        return containerStat ?? new ContainerStatResult(cpuUsage: 0, memoryLimit: 0, memoryUsage: 0, rxBytes: 0, txBytes: 0 );
+        return containerStat ?? new ContainerStatResult(cpuUsage: 0, memoryLimit: 0, memoryCache: 0, memoryActive: 0, rxBytes: 0, txBytes: 0 );
     }
 
     private void HandleImageEvent(EventMessage message)

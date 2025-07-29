@@ -39,8 +39,8 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                 {
                     var response = await dockerClient.ContainerStats(containerId, false, false, ct).ConfigureAwait(false);
 
-                    var cache = response.MemoryStats.Stats?.TryGetValue("cache", out var obj) == true && obj is ulong c ? c : 0L;
-                    var memoryUsage = response.MemoryStats.Usage - cache ?? 0d;
+                    var memoryCache = response.MemoryStats.Stats?.TryGetValue("cache", out var cacheObj) == true && cacheObj is ulong cacheVal ? cacheVal: 0UL;
+                    var memoryActive = response.MemoryStats.Stats?.TryGetValue("rss", out var rssObj) == true && rssObj is ulong rssVal ? rssVal: 0UL;
                     var memoryLimit = response.MemoryStats.Limit ?? 0d;
 
                     var cpuDelta = (response.CpuStats.CpuUsage.TotalUsage - response.PrecpuStats.CpuUsage.TotalUsage) ?? 0d;
@@ -62,7 +62,8 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
                     return new ContainerStatResult
                     (
-                        memoryUsage: IsValidNumber(memoryUsage) ? memoryUsage : 0,
+                        memoryActive: IsValidNumber(memoryActive) ? memoryActive : 0,
+                        memoryCache: IsValidNumber(memoryCache) ? memoryCache : 0,
                         memoryLimit: IsValidNumber(memoryLimit) ? memoryLimit : 0,
                         cpuUsage: IsValidNumber(cpuUsage) ? cpuUsage : 0,
                         rxBytes: IsValidNumber(rxBytes) ? rxBytes : 0,

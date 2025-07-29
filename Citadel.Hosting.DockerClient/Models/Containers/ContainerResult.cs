@@ -53,10 +53,11 @@ public sealed class ContainerResult (
     }
 }
 
-public sealed class ContainerStatResult (double memoryLimit, double memoryUsage, double cpuUsage, double rxBytes, double txBytes)
+public sealed class ContainerStatResult (double memoryLimit, double memoryActive, double memoryCache, double cpuUsage, double rxBytes, double txBytes)
 {
     public double MemoryLimit { get; private set; } = memoryLimit;
-    public double MemoryUsage { get; private set; } = memoryUsage;
+    public double MemoryActive { get; private set; } = memoryActive;
+    public double MemoryCache { get; private set; } = memoryCache;
     public double CpuUsage { get; private set; } = cpuUsage;
     public double RxBytes { get; private set; } = rxBytes;
     public double TxBytes { get; private set; } = txBytes;
@@ -64,7 +65,8 @@ public sealed class ContainerStatResult (double memoryLimit, double memoryUsage,
     public void Reset()
     {
         MemoryLimit = 0;
-        MemoryUsage = 0;
+        MemoryActive = 0;
+        MemoryCache = 0;
         CpuUsage = 0;
         RxBytes = 0;
         TxBytes = 0;
@@ -72,13 +74,16 @@ public sealed class ContainerStatResult (double memoryLimit, double memoryUsage,
 
     public void ReInitialize(
         double memoryLimit, 
-        double memoryUsage, 
+        double memoryActive, 
+        double memoryCache
+        , 
         double cpuUsage, 
         double rxBytes, 
         double txBytes)
     {
         MemoryLimit = memoryLimit;
-        MemoryUsage = memoryUsage;
+        MemoryActive = memoryActive;
+        MemoryCache = memoryCache;
         CpuUsage = cpuUsage;
         RxBytes = rxBytes;
         TxBytes = txBytes;
