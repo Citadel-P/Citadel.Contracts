@@ -22,6 +22,7 @@ public interface IContainerService
     Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default);
 
     IAsyncEnumerable<string> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
+    IAsyncEnumerable<PooledHandle<ContainerResult>> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
     IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> StreamContainersStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
@@ -225,6 +226,42 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
+    public async IAsyncEnumerable<PooledHandle<ContainerResult>> StreamContainerStatsAsync(string containerId, int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var pooledContainer = objectPoolManager.GetPooled<ContainerResult>();
+        var container = pooledContainer.Value;
+
+        var filters = objectPoolManager.Get<Dictionary<string, List<string>>>();
+        filters.Clear();
+        filters["id"] = [containerId];
+
+        try
+        {
+            var containerList = await dockerClient.ContainerList(true, limit: null, size: null,
+                JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
+            if (containerList is List<ContainerSummary> list && list.Count > 0)
+            {
+                ContainerMappers.Map(list[0], container, containerId);
+                var containerStat = await GetStats(containerId, cancellationToken);
+                if (containerStat != null)
+                {
+                    container.AppendStats(containerStat);
+                }
+            }
+        }
+        catch (ApiException)
+        {
+            yield break;
+        }
+        finally
+        {
+            objectPoolManager.Return(filters);
+        }
+
+        yield return pooledContainer;
+        await Task.Delay(intervalMs, cancellationToken);
+    }
+
     public async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> StreamContainersStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await foreach (var snapshot in GetCurrentStatsSnapshotsAsync(cancellationToken))
@@ -333,4 +370,5 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     private static bool IsValidNumber(double value) =>
        !double.IsNaN(value) && !double.IsInfinity(value);
+
 }

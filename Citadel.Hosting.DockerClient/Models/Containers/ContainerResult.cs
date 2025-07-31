@@ -12,6 +12,8 @@ public sealed class ContainerResult (
     ContainerSummaryState? state = null,
     ContainerStatResult? containerStat = null)
 {
+    public ContainerResult() : this(string.Empty) { } // Parameterless constructor for object pooling
+
     public string Id { get; private set; } = id;
     public string? Name { get; private set; } = name;
     public string? Image { get; private set; } = image;

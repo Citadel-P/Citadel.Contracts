@@ -23,10 +23,10 @@ internal static class ContainerMappers
         );
     }
 
-    public static void Map(this ContainerSummary container, ContainerResult destination)
+    public static void Map(this ContainerSummary container, ContainerResult destination, string? id = null)
     {
         destination.ReInitialize(
-            id: container.Id,
+            id: id ?? container.Id,
             image: container.Image,
             state: container.State,
             ports: container.Ports,
