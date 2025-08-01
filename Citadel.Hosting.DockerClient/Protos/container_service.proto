@@ -16,7 +16,7 @@ service ContainerService {
 
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
   rpc StreamContainersStats (StreamContainersStatsRequest) returns (stream ContainersStatsResponse);
-  rpc StreamContainerStats (StreamContainerStatsRequest) returns (stream citadel.agent.common.v1.ContainerStatMessage);
+  rpc StreamContainerStats (StreamContainerStatsRequest) returns (stream citadel.agent.common.v1.ContainerMessage);
 }
 
 message ListContainersRequest {
