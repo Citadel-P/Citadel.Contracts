@@ -15,7 +15,8 @@ service ContainerService {
   rpc Inspect (InspectContainerRequest) returns (citadel.agent.common.v1.InspectContainerResponse);
 
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
-  rpc StreamContainerStats (ContainerStatsRequest) returns (stream ContainerStatsResponse);
+  rpc StreamContainersStats (StreamContainersStatsRequest) returns (stream ContainersStatsResponse);
+  rpc StreamContainerStats (StreamContainerStatsRequest) returns (stream citadel.agent.common.v1.ContainerStatMessage);
 }
 
 message ListContainersRequest {
@@ -29,11 +30,16 @@ message ContainerLogRequest {
     string containerId = 1;
 }
 
-message ContainerStatsRequest {
+message StreamContainersStatsRequest {
     int32 fetchIntervalMs = 1;
 }
 
-message ContainerStatsResponse {
+message StreamContainerStatsRequest {
+    string containerId = 1;
+    int32 fetchIntervalMs = 2;
+}
+
+message ContainersStatsResponse {
     map<string, citadel.agent.common.v1.ContainerStatMessage> containers = 1;
 }
 
