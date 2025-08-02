@@ -10,26 +10,28 @@ public static class Extensions
 
     public static Result<T> ToError<T>(this ApiException ex) where T : class
     {
+        var message = $"{ex.Message}: {ex.Content}";
         return ex.StatusCode switch
         {
-            HttpStatusCode.BadRequest => Result.Failure<T>(new BadRequestError(ex.Message)),
-            HttpStatusCode.Forbidden => Result.Failure<T>(new ForbiddenError(ex.Message)),
-            HttpStatusCode.Conflict => Result.Failure<T>(new ConflictError(ex.Message)),
-            HttpStatusCode.NotFound => Result.Failure<T>(new NotFoundError(ex.Message)),
-            HttpStatusCode.Unauthorized => Result.Failure<T>(new UnauthorizedError(ex.Message)),
+            HttpStatusCode.BadRequest => Result.Failure<T>(new BadRequestError(message)),
+            HttpStatusCode.Forbidden => Result.Failure<T>(new ForbiddenError(message)),
+            HttpStatusCode.Conflict => Result.Failure<T>(new ConflictError(message)),
+            HttpStatusCode.NotFound => Result.Failure<T>(new NotFoundError(message)),
+            HttpStatusCode.Unauthorized => Result.Failure<T>(new UnauthorizedError(message)),
             _ => Result.Failure<T>(new InternalServerError(ex.Message))
         };
     }
 
     public static Result ToError(this ApiException ex)
     {
+        var message = $"{ex.Message}: {ex.Content}";
         return ex.StatusCode switch
         {
-            HttpStatusCode.BadRequest => Result.Failure(new BadRequestError(ex.Message)),
-            HttpStatusCode.Forbidden => Result.Failure(new ForbiddenError(ex.Message)),
-            HttpStatusCode.Conflict => Result.Failure(new ConflictError(ex.Message)),
-            HttpStatusCode.NotFound => Result.Failure(new NotFoundError(ex.Message)),
-            HttpStatusCode.Unauthorized => Result.Failure(new UnauthorizedError(ex.Message)),
+            HttpStatusCode.BadRequest => Result.Failure(new BadRequestError(message)),
+            HttpStatusCode.Forbidden => Result.Failure(new ForbiddenError(message)),
+            HttpStatusCode.Conflict => Result.Failure(new ConflictError(message)),
+            HttpStatusCode.NotFound => Result.Failure(new NotFoundError(message)),
+            HttpStatusCode.Unauthorized => Result.Failure(new UnauthorizedError(message)),
             _ => Result.Failure(new InternalServerError(ex.Message))
         };
     }

@@ -6,17 +6,19 @@ namespace Hosting.Common;
 public static partial class Validators
 {
     private const int idMinLength = 3;
-    private const int idMaxLength = 24;
+    private const int idMaxLength = 32;
     private const int hashIdMinLength = 12;
     private const int hashIdMaxLength = 71;
     private const string hashIdRegex = "^[a-z0-9:]+$";
     private const string identifierRegex = "^[a-zA-Z0-9-_]+$";
     public const string UrlRegex = "[(http(s)?):\\/\\/(www\\.)?a-zA-Z0-9@:%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b([-a-zA-Z0-9@:%_\\+.~#?&//=]*)";
     private const string ipRangeOrSubnetRegex = @"^(?:\d{1,3}\.){3}\d{1,3}\/(?:[0-9]|[1-2][0-9]|3[0-2])$";
-    private const string gatewayAddressRegex = @"^(?:\d{1,3}\.){3}\d{1,3}$";
+    private const string ipv4GatewayAddressRegex = @"^(?:\d{1,3}\.){3}\d{1,3}$";
     private const string scheme = @"(https?:\/\/)?";
     private const string hostname = @"(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\-]*[A-Za-z0-9])";
     private const string ip = @"((\d{1,3}\.){3}\d{1,3})";
+    private const string ipv6Regex = @"^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|:(:[0-9a-fA-F]{1,4}){1,7}|([0-9a-fA-F]{1,4}:){1,6}(:[0-9a-fA-F]{1,4}){1}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){5}|([0-9a-fA-F]{1,4}:){1}(:[0-9a-fA-F]{1,4}){6}|:((:[0-9a-fA-F]{1,4}){1,7}|:))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$";
+    private const string ipv6GatewayAddressRegex = @"^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|:([0-9a-fA-F]{1,4}:){1,7}|([0-9a-fA-F]{1,4}:){1,6}(:[0-9a-fA-F]{1,4}){1}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){5}|([0-9a-fA-F]{1,4}:){1}(:[0-9a-fA-F]{1,4}){6}|:((:[0-9a-fA-F]{1,4}){1,7}|:))$";
     private const string port = @":[0-9]+";
     private const string hostOrIpWithPortRegex = $"^{scheme}({hostname}|{ip}){port}$";
 
@@ -27,18 +29,29 @@ public static partial class Validators
     public static IRuleBuilderOptions<T, string> ValidContainerId<T>(this IRuleBuilder<T, string> builder)
         => builder.NotEmpty().Length(hashIdMinLength, hashIdMaxLength).Matches(hashIdRegex).WithMessage("Must be a valid container id");
 
-    public static IRuleBuilderOptions<T, string> ValidHostOrIp<T>(this IRuleBuilder<T, string> builder)
+    public static IRuleBuilderOptions<T, string> ValidHostOrIP<T>(this IRuleBuilder<T, string> builder)
         => builder.NotEmpty().Length(hashIdMinLength, hashIdMaxLength * 2).Matches(hostOrIpWithPortRegex).WithMessage("Must be a valid Ip or Hostname eg 198.172.0.1:8001");
 
     public static IRuleBuilderOptions<T, string> ValidNameIdentifier<T>(this IRuleBuilder<T, string> builder)
         => builder.NotEmpty().Length(idMinLength, idMaxLength).Matches(identifierRegex).WithMessage("Must be a valid name, no whitespace or special chars are allowed.");
 
-    public static IRuleBuilderOptions<T, string> ValidIpRangeOrSubnet<T>(this IRuleBuilder<T, string> builder, 
+    public static IRuleBuilderOptions<T, string> ValidIPv4RangeOrSubnet<T>(this IRuleBuilder<T, string> builder, 
         string errorMessage = "IpRange must be a valid CIDR notation (e.g., 172.20.10.0/24)")
         => builder.NotEmpty().Matches(ipRangeOrSubnetRegex).WithMessage(errorMessage);
 
-    public static IRuleBuilderOptions<T, string> ValidGatewayAddress<T>(this IRuleBuilder<T, string> builder)
-        => builder.NotEmpty().Matches(gatewayAddressRegex).WithMessage("Gateway must be a valid IPv4 address (e.g., 172.20.10.11)");
+    public static IRuleBuilderOptions<T, string> ValidIPv4GatewayAddress<T>(this IRuleBuilder<T, string> builder)
+        => builder.NotEmpty().Matches(ipv4GatewayAddressRegex).WithMessage("Gateway must be a valid IPv4 address (e.g., 172.20.10.11)");
+
+    public static IRuleBuilderOptions<T, string> ValidIPv6CIDR<T>(this IRuleBuilder<T, string> builder,
+        string errorMessage = "IPv6 Subnet must be in CIDR format (e.g., fd00::/64)")
+        => builder.NotEmpty().Matches(ipv6Regex).WithMessage(errorMessage);
+
+    public static IRuleBuilderOptions<T, string> ValidIPv6GatewayAddress<T>(this IRuleBuilder<T, string> builder)
+        => builder.NotEmpty().Matches(ipv6GatewayAddressRegex).WithMessage("Gateway must be a valid IPv6 address (e.g., fd00::1)");
+
+    public static IRuleBuilderOptions<T, string> ValidIPv6Range<T>(this IRuleBuilder<T, string> builder,
+        string errorMessage = "IpRange must be a valid CIDR notation (e.g., 2001:db8::/64)")
+        => builder.NotEmpty().Matches(ipv6Regex).WithMessage(errorMessage);
 
     public sealed class KeyPairValidator : AbstractValidator<KeyValuePair<string, string>>
     {
