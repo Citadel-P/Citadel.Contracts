@@ -4,11 +4,13 @@ namespace Hosting.Common;
 
 public static class Constants
 {
-    public static class Api
+    public static class SignalRGroups
     {
-        public const string ProblemContentType = "application/problem+json";
+        public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon-{platformId}";
+        public static string ContainersGroup(Guid platformId) => $"containers-{platformId}";
+        public static string PlatformsGroup => "platforms";
     }
-
+    
     public const string LocalDockerHostUrl = "http://localhost.docker";
     public const string JwtFilePath = "./data/jwtsecret";
     public const string DbFilePath = "./data/citadel.db";
