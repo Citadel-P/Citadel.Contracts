@@ -8,6 +8,8 @@ public static class Constants
     {
         public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon-{platformId}";
         public static string ContainersGroup(Guid platformId) => $"containers-{platformId}";
+        public static string ContainerInfoGroup(string containerId) => $"container-info-{containerId}";
+        public static string ContainerLogGroup(string containerId) => $"container-log-{containerId}";
         public static string PlatformsGroup => "platforms";
     }
     
