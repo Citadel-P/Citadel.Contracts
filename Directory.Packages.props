@@ -11,7 +11,7 @@
     <PackageVersion Include="LightResults" Version="9.0.5" />
     <PackageVersion Include="FluentValidation" Version="12.0.0" />
     <PackageVersion Include="Grpc.StatusProto" Version="2.71.0" />
-    <PackageVersion Include="Mediator.Abstractions" Version="3.0.0-preview.65" />
+    <PackageVersion Include="Mediator.Abstractions" Version="3.0.1" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.0.0" />
     <!-- Http client -->
     <PackageVersion Include="Refit" Version="8.0.0" />
