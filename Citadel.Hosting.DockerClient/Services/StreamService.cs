@@ -10,7 +10,8 @@ namespace Hosting.DockerClient.Services;
 
 public interface IStreamService
 {
-    IAsyncEnumerable<string> MonitorStreamForMessagesAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
+    IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
+    IAsyncEnumerable<string> MonitorStreamForStringsAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
 
     IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo jsonTypeInfo, CancellationToken cancellationToken = default) where T : class;
 }
@@ -19,8 +20,9 @@ internal class StreamService : IStreamService
 {
     private const int HeaderLength = 8;
     private const int MaxPayloadLength = 2_000_000; // ~2MB
+    private const int DefaultPrimaryBufferSize = 8192;
 
-    public async IAsyncEnumerable<string> MonitorStreamForMessagesAsync(
+    public async IAsyncEnumerable<string> MonitorStreamForStringsAsync(
         Task<Stream> streamTask,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -59,13 +61,7 @@ internal class StreamService : IStreamService
                     yield break;
                 }
 
-                // Check if it's a valid Docker log header
-                bool isFramedLog = initialBytesRead >= HeaderLength &&
-                                   primaryBufferMemory.Span[1] == 0 &&
-                                   primaryBufferMemory.Span[2] == 0 &&
-                                   primaryBufferMemory.Span[3] == 0;
-
-                if (isFramedLog)
+                if (IsFramedLog(initialBytesRead, primaryBufferMemory))
                 {
                     // It's a framed log. Header is in primaryBufferMemory.Span.
                     // Access Span again for BinaryPrimitives.ReadInt32BigEndian
@@ -132,6 +128,172 @@ internal class StreamService : IStreamService
         }
     }
 
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesAsync(Task<Stream> streamTask, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        using var stream = await streamTask.ConfigureAwait(false);
+
+        var bufferPool = MemoryPool<byte>.Shared;
+        using var rentedPrimaryBuffer = bufferPool.Rent(8192);
+        var primaryBufferMemory = rentedPrimaryBuffer.Memory;
+        int bufferedBytesCount = 0;
+
+        bufferedBytesCount = await stream.ReadAsync(primaryBufferMemory[..HeaderLength], cancellationToken);
+        if (bufferedBytesCount == 0) yield break;
+
+        if (IsFramedLog(bufferedBytesCount, primaryBufferMemory))
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                int payloadLength = BinaryPrimitives.ReadInt32BigEndian(primaryBufferMemory.Span.Slice(4, 4));
+
+                if (payloadLength < 0 || payloadLength > MaxPayloadLength)
+                    throw new InvalidDataException("Invalid payload length detected.");
+
+                if (payloadLength > 0)
+                {
+                    IMemoryOwner<byte>? tempRentedPayloadBuffer = null;
+                    try
+                    {
+                        Memory<byte> payloadMemory = payloadLength > primaryBufferMemory.Length
+                            ? (tempRentedPayloadBuffer = bufferPool.Rent(payloadLength)).Memory[..payloadLength]
+                            : primaryBufferMemory[..payloadLength];
+
+                        await stream.ReadExactlyAsync(payloadMemory, cancellationToken);
+
+                        var cleaned = StripAnsiInPlace(payloadMemory.Span);
+                        var trimmed = TrimLineInPlace(cleaned);
+
+                        if (!trimmed.IsEmpty)
+                        {
+                            yield return payloadMemory[..trimmed.Length];
+                        }
+                    }
+                    finally
+                    {
+                        tempRentedPayloadBuffer?.Dispose();
+                    }
+                }
+
+                int nextHeaderRead = await stream.ReadAsync(primaryBufferMemory.Slice(0, HeaderLength), cancellationToken);
+                if (nextHeaderRead < HeaderLength) yield break;
+            }
+            yield break;
+        }
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            int newLineIndex = primaryBufferMemory.Span[..bufferedBytesCount].IndexOf((byte)'\n');
+
+            if (newLineIndex != -1)
+            {
+                var lineToProcess = primaryBufferMemory[..(newLineIndex + 1)]; // includes '\n'
+
+                var cleaned = StripAnsiInPlace(lineToProcess.Span);
+                var trimmed = TrimLineInPlace(cleaned);
+                if (!trimmed.IsEmpty)
+                {
+                    // Return a slice of the original Memory<byte>
+                    yield return primaryBufferMemory[..trimmed.Length];
+                }
+
+                primaryBufferMemory.Span[(newLineIndex + 1)..bufferedBytesCount].CopyTo(primaryBufferMemory.Span);
+                bufferedBytesCount -= (newLineIndex + 1);
+
+                continue;
+            }
+
+            if (bufferedBytesCount == primaryBufferMemory.Length)
+            {
+                var cleaned = StripAnsiInPlace(primaryBufferMemory.Span);
+                var trimmed = TrimLineInPlace(cleaned);
+                if (!trimmed.IsEmpty)
+                {
+                    yield return primaryBufferMemory.Slice(0, trimmed.Length);
+                }
+
+                bufferedBytesCount = 0;
+                continue;
+            }
+
+            int bytesRead = await stream.ReadAsync(primaryBufferMemory.Slice(bufferedBytesCount), cancellationToken);
+            if (bytesRead == 0)
+            {
+                if (bufferedBytesCount > 0)
+                {
+                    var finalLine = primaryBufferMemory[..bufferedBytesCount];
+                    var cleaned = StripAnsiInPlace(finalLine.Span);
+                    var trimmed = TrimLineInPlace(cleaned);
+                    if (!trimmed.IsEmpty)
+                    {
+                        yield return primaryBufferMemory[..trimmed.Length];
+                    }
+                }
+                break;
+            }
+
+            bufferedBytesCount += bytesRead;
+        }
+    }
+
+    // Check if it's a valid Docker log header
+    static bool IsFramedLog(int initialBytesRead, Memory<byte> primaryBufferMemory) 
+        => initialBytesRead >= HeaderLength &&
+            primaryBufferMemory.Span[1] == 0 &&
+            primaryBufferMemory.Span[2] == 0 &&
+            primaryBufferMemory.Span[3] == 0;
+
+
+
+    // Simple trim method for byte array (trim \r\n from start and end)
+    static ReadOnlySpan<byte> TrimLineInPlace(byte[] input)
+    {
+        int start = 0;
+        int end = input.Length - 1;
+
+        // Trim only leading CR/LF
+        while (start <= end && (input[start] == (byte)'\r' || input[start] == (byte)'\n'))
+            start++;
+
+        // Trim only trailing CR/LF
+        while (end >= start && (input[end] == (byte)'\r' || input[end] == (byte)'\n'))
+            end--;
+
+        return input.AsSpan(start, end - start + 1);
+    }
+
+    static byte[] StripAnsiInPlace(ReadOnlySpan<byte> span)
+    {
+        Span<byte> buffer = stackalloc byte[span.Length];
+        int write = 0;
+
+        for (int read = 0; read < span.Length; read++)
+        {
+            if (span[read] == 0x1B && read + 1 < span.Length && span[read + 1] == (byte)'[')
+            {
+                // Skip ESC[
+                read += 2;
+
+                // Skip parameters
+                while (read < span.Length &&
+                       ((span[read] >= (byte)'0' && span[read] <= (byte)'9') || span[read] == (byte)';'))
+                    read++;
+
+                // Skip final command char if present
+                if (read < span.Length &&
+                    (span[read] == (byte)'m' || span[read] == (byte)'G' ||
+                     span[read] == (byte)'K' || span[read] == (byte)'H'))
+                    continue; // loop will increment read
+            }
+
+            buffer[write++] = span[read];
+        }
+
+        // Copy only the used part
+        var result = new byte[write];
+        buffer[..write].CopyTo(result);
+        return result;
+    }
+
     private static Span<char> TrimLineInPlace(Span<char> input)
     {
         int start = 0, end = input.Length - 1;
@@ -140,6 +302,30 @@ internal class StreamService : IStreamService
         while (end >= start && (input[end] == '\r' || input[end] == '\n')) end--;
 
         return input.Slice(start, end - start + 1);
+    }
+
+    private static Span<char> StripAnsiInPlace(Span<char> span)
+    {
+        int write = 0;
+        for (int read = 0; read < span.Length; read++)
+        {
+            if (span[read] == '\x1B' && read + 1 < span.Length && span[read + 1] == '[')
+            {
+                // Skip until a letter (m, G, K, or H)
+                read += 2;
+                while (read < span.Length && (char.IsDigit(span[read]) || span[read] == ';'))
+                    read++;
+
+                if (read < span.Length && (span[read] == 'm' || span[read] == 'G' || span[read] == 'K' || span[read] == 'H'))
+                    continue; // skip the final ANSI character
+            }
+
+            if (read < span.Length)
+            {
+                span[write++] = span[read];
+            }
+        }
+        return span[..write];
     }
 
     public async IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo jsonTypeInfo, [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -195,27 +381,4 @@ internal class StreamService : IStreamService
         }
     }
 
-    private static Span<char> StripAnsiInPlace(Span<char> span)
-    {
-        int write = 0;
-        for (int read = 0; read < span.Length; read++)
-        {
-            if (span[read] == '\x1B' && read + 1 < span.Length && span[read + 1] == '[')
-            {
-                // Skip until a letter (m, G, K, or H)
-                read += 2;
-                while (read < span.Length && (char.IsDigit(span[read]) || span[read] == ';'))
-                    read++;
-
-                if (read < span.Length && (span[read] == 'm' || span[read] == 'G' || span[read] == 'K' || span[read] == 'H'))
-                    continue; // skip the final ANSI character
-            }
-
-            if (read < span.Length)
-            {
-                span[write++] = span[read];
-            }
-        }
-        return span[..write];
-    }
 }

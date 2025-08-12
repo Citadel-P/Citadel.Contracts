@@ -1,5 +1,6 @@
 ﻿using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using Hosting.Common.ErrorTypes;
 using Hosting.Common.ObjectPoolManager;
@@ -21,7 +22,7 @@ public interface IContainerService
     Task<Result> PatchAsync(PatchContainersCommand command, CancellationToken cancellationToken);
     Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default);
 
-    IAsyncEnumerable<string> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
+    IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
     IAsyncEnumerable<PooledHandle<ContainerResult>> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
     IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> StreamContainersStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
@@ -228,38 +229,43 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     public async IAsyncEnumerable<PooledHandle<ContainerResult>> StreamContainerStatsAsync(string containerId, int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var pooledContainer = objectPoolManager.GetPooled<ContainerResult>();
-        var container = pooledContainer.Value;
-
         var filters = objectPoolManager.Get<Dictionary<string, List<string>>>();
-        filters.Clear();
-        filters["id"] = [containerId];
 
         try
         {
-            var containerList = await dockerClient.ContainerList(true, limit: null, size: null,
-                JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
-            if (containerList is List<ContainerSummary> list && list.Count > 0)
+            while (!cancellationToken.IsCancellationRequested)
             {
-                ContainerMappers.Map(list[0], container, containerId);
-                var containerStat = await GetStats(containerId, cancellationToken);
-                if (containerStat != null)
+                var pooledContainer = objectPoolManager.GetPooled<ContainerResult>();
+                var container = pooledContainer.Value;
+
+                filters.Clear();
+                filters["id"] = [containerId];
+
+                try
                 {
-                    container.AppendStats(containerStat);
+                    var containerList = await dockerClient.ContainerList(true, limit: null, size: null,
+                        JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
+                    if (containerList is List<ContainerSummary> list && list.Count > 0)
+                    {
+                        ContainerMappers.Map(list[0], container, containerId);
+                        var containerStat = await GetStats(containerId, cancellationToken);
+                        if (containerStat != null)
+                            container.AppendStats(containerStat);
+                    }
                 }
+                catch (ApiException)
+                {
+                    yield break;
+                }
+
+                yield return pooledContainer;
+                await Task.Delay(intervalMs, cancellationToken);
             }
-        }
-        catch (ApiException)
-        {
-            yield break;
         }
         finally
         {
             objectPoolManager.Return(filters);
         }
-
-        yield return pooledContainer;
-        await Task.Delay(intervalMs, cancellationToken);
     }
 
     public async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> StreamContainersStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -271,10 +277,9 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
-    public async IAsyncEnumerable<string> StreamLogsAsync(string containerId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        // Detect and report early if there are no logs available for the given container
-        var stream = dockerClient.ContainerLogs(
+        var streamTask = dockerClient.ContainerLogs(
             id: containerId,
             follow: true,
             stdout: true,
@@ -285,31 +290,27 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             tail: "50",
             cancellationToken: cancellationToken);
 
-        var streamEnumerator = streamUtilService.MonitorStreamForMessagesAsync(stream, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        var enumerator = streamUtilService.MonitorStreamForBytesAsync(streamTask, cancellationToken).GetAsyncEnumerator(cancellationToken);
 
         var timeout = Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
 
-        // Wait for first log or timeout
-        if (await Task.WhenAny(streamEnumerator.MoveNextAsync().AsTask(), timeout) is Task<bool> firstResult && await firstResult)
+        if (await Task.WhenAny(enumerator.MoveNextAsync().AsTask(), timeout) is Task<bool> firstResult && await firstResult)
         {
-            yield return streamEnumerator.Current;
+            yield return enumerator.Current; // yield the first log bytes directly
         }
         else
         {
-            // No logs received in timeout window
-            yield return "No logs available yet.";
+            yield return Encoding.UTF8.GetBytes("No logs available yet.");
         }
 
-        // Continue streaming if more logs appear
-        while (await streamEnumerator.MoveNextAsync())
+        while (await enumerator.MoveNextAsync())
         {
-            yield return streamEnumerator.Current;
+            yield return enumerator.Current; // yield subsequent bytes directly
             await Task.Delay(50, cancellationToken);
-        }  
+        }
     }
 
-    private async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> GetCurrentStatsSnapshotsAsync(
-    [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var containerPool = ArrayPool<ContainerSummary>.Shared;
         var statsResultsPool = ArrayPool<Result<ContainerStatResult>>.Shared;
