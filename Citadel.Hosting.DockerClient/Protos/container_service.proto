@@ -48,7 +48,7 @@ message InspectContainerRequest {
 }
 
 message ContainerLogResponse {
-    string log = 1;
+    bytes log = 1;
 }
 
 message StreamLogsMessage {
