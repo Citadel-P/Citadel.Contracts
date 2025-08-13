@@ -56,7 +56,11 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
                     memoryUsage: stats.Value.MemoryUsage,
                     cuUsage: stats.Value.CpuUsage,
                     rxBytes: stats.Value.RxBytes,
-                    txBytes: stats.Value.TxBytes
+                    txBytes: stats.Value.TxBytes,
+                    containerCount: stats.Value.ContainerCount,
+                    containersRunning: stats.Value.ContainersRunning,
+                    containersPaused: stats.Value.ContainersPaused,
+                    containersStopped: stats.Value.ContainersStopped
                     )
             };
             
@@ -74,52 +78,60 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
 
     private async Task<PooledHandle<PlatformStatResult>> GetSystemStats(long memTotal, CancellationToken cancellationToken)
     {
-        var containers = await dockerClient.ContainerList(null, null, null, null, cancellationToken);
-        var channel = Channel.CreateBounded<PlatformStatResult>(new BoundedChannelOptions(containers.Count)
-        {
-            FullMode = BoundedChannelFullMode.Wait
-        });
+        var containers = await dockerClient.ContainerList(all: true, null, null, null, cancellationToken);
 
-        var producer = Task.Run(async () =>
-        {
-            await Parallel.ForEachAsync(containers, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (container, ct) =>
-            {
-                var containerStat = await containerService.GetStats(container.Id, ct);
-                var result = objectPoolManager.Get<PlatformStatResult>();
-                if (containerStat != null)
-                {
-                    result.ReInitialize(
-                        memoryUsage: memTotal > 0 ? (containerStat.MemoryActive / memTotal) * 100.0 : 0,
-                        cpuUsage: containerStat.CpuUsage,
-                        rxBytes: containerStat.RxBytes,
-                        txBytes: containerStat.TxBytes);
-                }
-                else
-                {
-                    result.Reset();
-                }
-                await channel.Writer.WriteAsync(result, ct);
-            });
-
-            channel.Writer.Complete();
-        }, cancellationToken);
+        int runningCount = 0, pausedCount = 0, stoppedCount = 0;
 
         var pooledTotalStats = objectPoolManager.GetPooled<PlatformStatResult>();
         var totalStats = pooledTotalStats.Value;
         totalStats.Reset();
 
-        await foreach (var result in channel.Reader.ReadAllAsync(cancellationToken))
+        await Parallel.ForEachAsync(containers, new ParallelOptions
         {
-            totalStats.ReInitialize(
-                memoryUsage: totalStats.MemoryUsage + result.MemoryUsage,
-                cpuUsage: totalStats.CpuUsage + result.CpuUsage,
-                rxBytes: totalStats.RxBytes + result.RxBytes,
-                txBytes: totalStats.TxBytes + result.TxBytes);
+            MaxDegreeOfParallelism = 4,
+            CancellationToken = cancellationToken
+        },
+        async (container, ct) =>
+        {
+            switch (container.State)
+            {
+                case ContainerSummaryState.Running:
+                    Interlocked.Increment(ref runningCount);
+                    break;
+                case ContainerSummaryState.Paused:
+                    Interlocked.Increment(ref pausedCount);
+                    break;
+                case ContainerSummaryState.Exited:
+                    Interlocked.Increment(ref stoppedCount);
+                    break;
+            }
 
-            objectPoolManager.Return(result);
-        }
+            if (container.State != ContainerSummaryState.Running)
+                return;
 
-        await producer;
+            var containerStat = await containerService.GetStats(container.Id, ct).ConfigureAwait(false);
+
+            if (containerStat != null)
+            {
+                double memUsage = memTotal > 0 ? (containerStat.MemoryActive / memTotal) * 100.0 : 0;
+
+                // Aggregate directly into totalStats without intermediate pooled object
+                lock (totalStats)
+                {
+                    totalStats.ReInitialize(
+                        memoryUsage: totalStats.MemoryUsage + memUsage,
+                        cpuUsage: totalStats.CpuUsage + containerStat.CpuUsage,
+                        rxBytes: totalStats.RxBytes + containerStat.RxBytes,
+                        txBytes: totalStats.TxBytes + containerStat.TxBytes);
+                }
+            }
+        });
+
+        totalStats.UpdateContainersInfo(
+            containerCount: containers.Count,
+            containersRunning: runningCount,
+            containersPaused: pausedCount,
+            containersStopped: stoppedCount);
 
         return pooledTotalStats;
     }

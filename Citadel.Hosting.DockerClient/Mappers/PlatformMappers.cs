@@ -18,10 +18,6 @@ internal static class PlatformMappers
             OperatingSystem: response.OperatingSystem,
             ServerVersion: response.ServerVersion,
             Driver: response.Driver,
-            ContainerCount: response.Containers ?? 0,
-            ContainersRunning: response.ContainersRunning ?? 0,
-            ContainersPaused: response.ContainersPaused ?? 0,
-            ContainersStopped: response.ContainersStopped ?? 0,
             ImageCount: response.Images ?? 0,
             OsType: response.OSType,
             OsVersion: response.OSVersion,
@@ -55,10 +51,6 @@ internal static class PlatformMappers
             VolumeCount: platformInfo.VolumeCount,
             MemoryTotal: platformInfo.MemoryTotal,
             NetworkCount: platformInfo.NetworkCount,
-            ContainerCount: platformInfo.ContainerCount,
-            ContainersPaused: platformInfo.ContainersPaused,
-            ContainersStopped: platformInfo.ContainersStopped,
-            ContainersRunning: platformInfo.ContainersRunning,
             PlatformStatistics: platformInfo.PlatformStatistics
         );
     }
