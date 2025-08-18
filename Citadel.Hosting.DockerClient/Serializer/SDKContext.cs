@@ -49,6 +49,8 @@ namespace Hosting.DockerClient.Serializer;
 [JsonSerializable(typeof(VolumeOptions))]
 [JsonSerializable(typeof(DriverConfig))]
 [JsonSerializable(typeof(NetworkStats))]
+[JsonSerializable(typeof(ContainerCreateResponse))]
+[JsonSerializable(typeof(Body))]
 internal partial class ContainersContext : JsonSerializerContext
 {
 }
@@ -114,6 +116,7 @@ internal partial class ImageContext : JsonSerializerContext
 [JsonSerializable(typeof(IPAMConfig))]
 [JsonSerializable(typeof(NetworkPruneResponse))]
 [JsonSerializable(typeof(NetworkPruneResponse))]
+[JsonSerializable(typeof(NetworkingConfig))]
 internal partial class NetworkContext : JsonSerializerContext
 {
 }

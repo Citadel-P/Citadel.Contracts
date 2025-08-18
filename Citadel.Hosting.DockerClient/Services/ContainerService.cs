@@ -20,6 +20,7 @@ public interface IContainerService
     Task<Result<ContainerInspectResponse>> InspectAsync(string containerId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyDictionary<string, ContainerResult>>> ListContainersAsync(ListContainersCommand command, CancellationToken cancellationToken = default);
     Task<Result> PatchAsync(PatchContainersCommand command, CancellationToken cancellationToken);
+    Task<Result<string>> CreateAsync(CreateContainersCommand command, CancellationToken cancellationToken);
     Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default);
 
     IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
@@ -152,6 +153,26 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         });
 
         return result;
+    }
+    
+    public async Task<Result<string>> CreateAsync(CreateContainersCommand command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = command.MapToCreateContainerBody();
+            var result = await dockerClient.ContainerCreate(name: command.Name, platform: string.Empty, body: body, cancellationToken);
+            await dockerClient.ContainerStart(result.Id, "_", cancellationToken);
+            await Task.Delay(500, cancellationToken);
+            return result.Id;
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<string>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<string>(ex.Message);
+        }
     }
 
     public async Task<Result> PatchAsync(PatchContainersCommand command, CancellationToken cancellationToken)
