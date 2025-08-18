@@ -13,6 +13,7 @@ service ContainerService {
   rpc Restart (ContainerIds) returns (google.protobuf.Empty);
   rpc Delete (DeleteContainerRequest) returns (google.protobuf.Empty);
   rpc Inspect (InspectContainerRequest) returns (citadel.agent.common.v1.InspectContainerResponse);
+  rpc Create (CreateContainerRequest) returns (CreateContainerResponse);
 
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
   rpc StreamContainersStats (StreamContainersStatsRequest) returns (stream ContainersStatsResponse);
@@ -82,4 +83,36 @@ message DeleteContainerRequest {
     google.protobuf.BoolValue v = 2;
     google.protobuf.BoolValue force = 3;
     google.protobuf.BoolValue link = 4;
+}
+
+message CreateContainerRequest {
+    string platformAddress = 1;
+    string imageId = 2;
+    string name = 3;
+    google.protobuf.StringValue workingDir = 4;
+    google.protobuf.StringValue user = 5;
+    google.protobuf.Int64Value MemoryLimit = 6;
+    google.protobuf.Int64Value CpuQuota = 7;
+    google.protobuf.Int64Value MemoryReservation = 8;
+    google.protobuf.BoolValue AutoRemove = 9;
+    RestartPolicy RestartPolicy = 10;
+    map<string, string> Labels = 11;
+    repeated string EnvVars = 12;
+    repeated string Ports = 13;
+    repeated string Volumes = 14;
+    repeated string Networks = 15;
+    repeated string EntryPoint = 16;
+    repeated string Command = 17;
+}
+
+message CreateContainerResponse {
+    string containerId = 1;
+}
+
+enum RestartPolicy {
+    Empty = 0;
+    NO = 1;
+    ALWAYS = 2;
+    ON_FAILURE = 3;
+    UNLESS_STOPPED = 4;
 }

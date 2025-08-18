@@ -41,8 +41,12 @@ message SwarmPeerMessage {
 }
 
 message PlatformStatMessage {
-    double memoryUsage = 3;
-    double cpuUsage = 4;
-    double rxBytes = 5;
-    double txBytes = 6;
+    double memoryUsage = 1;
+    double cpuUsage = 2;
+    double rxBytes = 3;
+    double txBytes = 4;
+    int32 containerCount = 5;
+    int32 containersRunning= 6;
+    int32 containersPaused = 7;
+    int32 containersStopped = 8;
 }
