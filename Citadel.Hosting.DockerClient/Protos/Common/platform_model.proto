@@ -7,21 +7,17 @@ message PlatformInfoResponse {
     int32 networkCount = 3; 
     int32 volumeCount = 4;
     string agentVersion = 5;
-    sint64 containerCount = 6;
-    sint64 containersRunning = 7; 
-    sint64 containersPaused = 8;
-    sint64 containersStopped = 9;
-    sint64 imageCount = 10;
-    string driver = 11;
-    string operatingSystem = 12; 
-    string osVersion = 13;
-    string osType = 14;
-    string architecture = 15; 
-    sint64 cpuCount = 16;
-    sint64 memTotal = 17;
-    string serverVersion = 18; 
-    SwarmInfoMessage swarmInfo = 19;
-    PlatformStatMessage platformStat = 20;
+    sint64 imageCount = 6;
+    string driver = 7;
+    string operatingSystem = 8; 
+    string osVersion = 9;
+    string osType = 10;
+    string architecture = 11; 
+    sint64 cpuCount = 12;
+    sint64 memTotal = 13;
+    string serverVersion = 14; 
+    SwarmInfoMessage swarmInfo = 15;
+    PlatformStatMessage platformStat = 16;
 }
 
 message SwarmInfoMessage {
