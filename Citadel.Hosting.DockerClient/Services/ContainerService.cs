@@ -162,7 +162,6 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             var body = command.MapToCreateContainerBody();
             var result = await dockerClient.ContainerCreate(name: command.Name, platform: string.Empty, body: body, cancellationToken);
             await dockerClient.ContainerStart(result.Id, "_", cancellationToken);
-            await Task.Delay(500, cancellationToken);
             return result.Id;
         }
         catch (ApiException ex)
