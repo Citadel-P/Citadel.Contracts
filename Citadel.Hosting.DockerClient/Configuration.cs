@@ -48,21 +48,26 @@ public static class Configuration
         return services;
     }
 
-    // Certain Docker API calls (e.g., immediately after starting or creating a container)
-    // can return 404 NotFound due to the daemon not yet exposing the container state
-    // across all subsystems. This is a transient condition, not a real "does not exist" error,
-    // so we retry on 404 responses to give Docker time to catch up.
     public static AsyncRetryPolicy<HttpResponseMessage> GetRetryPolicy()
     {
+        var jitter = new Random();
         return HttpPolicyExtensions
             .HandleTransientHttpError()
-            .OrResult(msg => msg.StatusCode == HttpStatusCode.NotFound)
+            .OrResult(msg => msg.StatusCode == HttpStatusCode.TooManyRequests)
             .WaitAndRetryAsync(
                 retryCount: 3,
-                sleepDurationProvider: attempt => TimeSpan.FromMilliseconds(200 * attempt),
+                sleepDurationProvider: attempt =>
+                {
+                    var backoff = TimeSpan.FromMilliseconds(200 * Math.Pow(2, attempt - 1));
+                    var jitterMs = TimeSpan.FromMilliseconds(jitter.Next(0, 100));
+                    return backoff + jitterMs;
+                },
                 onRetry: (outcome, timespan, attempt, context) =>
                 {
-                    Console.WriteLine($"Retry {attempt} after {timespan.TotalMilliseconds}ms due to {outcome.Result?.StatusCode}");
+                    Console.WriteLine(
+                        $"[Polly] Retry {attempt} after {timespan.TotalMilliseconds:F0}ms " +
+                        $"due to {outcome.Exception?.Message ?? outcome.Result?.StatusCode.ToString()}"
+                    );
                 }
             );
     }
