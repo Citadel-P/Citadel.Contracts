@@ -5,7 +5,7 @@ namespace Hosting.DockerClient.ComposeParser;
 /// <summary>
 /// Represents a Docker Compose file structure. https://github.com/compose-spec/compose-spec/blob/main/spec.md
 /// </summary>
-public sealed class DockerComposeFile
+public sealed class ComposeFile
 {
     public string? Name { get; set; }
     public string? Version { get; set; }

@@ -354,3 +354,7 @@ ASALocalRun/
 healthchecksdb
 # EF Migrations folder
 Migrations
+
+# Verify
+*.received.*
+*.received/

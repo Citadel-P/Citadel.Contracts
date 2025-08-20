@@ -8,24 +8,21 @@ namespace Hosting.DockerClient.ComposeParser;
 
 public static class ComposeYaml
 {
-    public static readonly IDeserializer Deserializer =
-        new StaticDeserializerBuilder(new StaticYamlContext())
-            .WithNamingConvention(UnderscoredNamingConvention.Instance)
+
+    public static readonly IDeserializer Deserializer = new StaticDeserializerBuilder(StaticYamlContext.Instance)
             .IgnoreUnmatchedProperties()
-            .WithTypeConverter(new StringOrListConverter())
-            .WithTypeConverter(new EnvVarsConverter())
-            .WithTypeConverter(new PortsConverter())
-            .WithTypeConverter(new VolumesConverter())
-            .WithTypeConverter(new DependsOnConverter())
-            .WithTypeConverter(new ServiceNetworksConverter())
-            .WithTypeConverter(new SecretRefsConverter())
-            .WithTypeConverter(new ConfigRefsConverter())
-            .WithTypeConverter(new ExternalRefConverter())
-            .WithTypeConverter(new UlimitsConverter())
+            .WithConfiguration()
             .Build();
 
-    public static readonly ISerializer Serializer =
-        new StaticSerializerBuilder(new StaticYamlContext())
+    public static readonly ISerializer Serializer = new StaticSerializerBuilder(StaticYamlContext.Instance)
+            .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
+            .WithConfiguration()
+            .Build();
+
+    private static TBuilder WithConfiguration<TBuilder>(this StaticBuilderSkeleton<TBuilder> builder)
+        where TBuilder : StaticBuilderSkeleton<TBuilder>
+    {
+        return builder
             .WithNamingConvention(UnderscoredNamingConvention.Instance)
             .WithTypeConverter(new StringOrListConverter())
             .WithTypeConverter(new EnvVarsConverter())
@@ -36,9 +33,8 @@ public static class ComposeYaml
             .WithTypeConverter(new SecretRefsConverter())
             .WithTypeConverter(new ConfigRefsConverter())
             .WithTypeConverter(new ExternalRefConverter())
-            .WithTypeConverter(new UlimitsConverter())
-            .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
-            .Build();
+            .WithTypeConverter(new UlimitsConverter());
+    }
 }
 
 // ---------- parser utility ----------
@@ -252,17 +248,19 @@ sealed class PortsConverter : IYamlTypeConverter
 
 sealed class VolumesConverter : IYamlTypeConverter
 {
-    public bool Accepts(Type type) => type == typeof(VolumesOrMounts) || type == typeof(List<VolumeMount>);
+    public bool Accepts(Type type) =>
+        type == typeof(VolumesOrMounts) || type == typeof(List<VolumeMount>);
 
     public object? ReadYaml(IParser parser, Type type, ObjectDeserializer objectDeserializer)
     {
-        var list = new VolumesOrMounts();
+        var mounts = new VolumesOrMounts();
+
         parser.Consume<SequenceStart>();
         while (!parser.Accept<SequenceEnd>(out _))
         {
-            if (parser.Accept<Scalar>(out _))
+            if (parser.Accept<Scalar>(out var scalar))
             {
-                list.Add(ParseShortVolume(parser.Consume<Scalar>().Value));
+                mounts.Add(ParseShortVolume(parser.Consume<Scalar>().Value));
             }
             else if (parser.Accept<MappingStart>(out _))
             {
@@ -277,11 +275,9 @@ sealed class VolumesConverter : IYamlTypeConverter
                         case "source": vm.Source = parser.Consume<Scalar>().Value; break;
                         case "target": vm.Target = parser.Consume<Scalar>().Value; break;
                         case "read_only":
-                            {
-                                var val = parser.Consume<Scalar>().Value;
-                                vm.ReadOnly = bool.TryParse(val, out var b) ? b : null;
-                                break;
-                            }
+                            var val = parser.Consume<Scalar>().Value;
+                            vm.ReadOnly = bool.TryParse(val, out var b) ? b : null;
+                            break;
                         case "consistency": vm.Consistency = parser.Consume<Scalar>().Value; break;
                         case "bind":
                             vm.Bind ??= new BindOptions();
@@ -302,27 +298,47 @@ sealed class VolumesConverter : IYamlTypeConverter
                     }
                 }
                 parser.Consume<MappingEnd>();
-                list.Add(vm);
+                mounts.Add(vm);
             }
-            else parser.SkipNode();
+            else
+            {
+                parser.SkipNode();
+            }
         }
         parser.Consume<SequenceEnd>();
-        return list;
+
+        // return correct type depending on what was requested
+        if (type == typeof(VolumesOrMounts)) return mounts;
+        if (type == typeof(List<VolumeMount>)) return mounts.ToList();
+
+        return null;
     }
 
     public void WriteYaml(IEmitter emitter, object? value, Type type, ObjectSerializer objectSerializer)
     {
-        var list = value as IEnumerable<VolumeMount> ?? Array.Empty<VolumeMount>();
+        var list = value switch
+        {
+            VolumesOrMounts vom => vom.ToList(),
+            IEnumerable<VolumeMount> vmList => vmList,
+            _ => Array.Empty<VolumeMount>()
+        };
+
         emitter.Emit(new SequenceStart(null, null, false, SequenceStyle.Block));
         foreach (var v in list)
         {
-            if (!string.IsNullOrEmpty(v.Raw)) { emitter.Emit(new Scalar(v.Raw)); continue; }
+            if (!string.IsNullOrEmpty(v.Raw))
+            {
+                emitter.Emit(new Scalar(v.Raw));
+                continue;
+            }
+
             emitter.Emit(new MappingStart());
             if (v.Type != null) emitter.EmitKV("type", v.Type);
             if (v.Source != null) emitter.EmitKV("source", v.Source);
             if (v.Target != null) emitter.EmitKV("target", v.Target);
             if (v.ReadOnly.HasValue) emitter.EmitKV("read_only", v.ReadOnly.Value ? "true" : "false");
             if (v.Consistency != null) emitter.EmitKV("consistency", v.Consistency);
+
             if (v.Bind is { } b)
             {
                 emitter.Emit(new Scalar("bind"));
@@ -331,19 +347,20 @@ sealed class VolumesConverter : IYamlTypeConverter
                 if (b.Selinux.HasValue) emitter.EmitKV("selinux", b.Selinux.Value ? "true" : "false");
                 emitter.Emit(new MappingEnd());
             }
+
             emitter.Emit(new MappingEnd());
         }
         emitter.Emit(new SequenceEnd());
     }
 
-    static VolumeMount ParseShortVolume(string? raw)
+    private static VolumeMount ParseShortVolume(string? raw)
     {
         var vm = new VolumeMount { Raw = raw };
         if (string.IsNullOrWhiteSpace(raw)) return vm;
 
         var parts = raw!.Split(':');
         if (parts.Length >= 2) { vm.Source = parts[0]; vm.Target = parts[1]; }
-        if (parts.Length >= 3) { vm.ReadOnly = parts[2].IndexOf("ro", StringComparison.OrdinalIgnoreCase) >= 0; }
+        if (parts.Length >= 3) { vm.ReadOnly = parts[2].Contains("ro", StringComparison.OrdinalIgnoreCase); }
         return vm;
     }
 }

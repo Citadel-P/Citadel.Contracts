@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<RootNamespace>Tests.Unit</RootNamespace>
+		<PublishTrimmed>false</PublishTrimmed>
+		<OutputType>exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Citadel.Tests.Common\VerifyChecksTests.cs" Link="VerifyChecksTests.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="..\Citadel.Tests.Common\xunit.runner.json" Link="xunit.runner.json" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Using Include="Xunit" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Folder Include="Verify\" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Citadel.Hosting.DockerClient\Citadel.Hosting.DockerClient.csproj" />
+		<ProjectReference Include="..\Citadel.Tests.Common\Citadel.Tests.Common.csproj" />
+	</ItemGroup>
+
+</Project>
