@@ -4,9 +4,9 @@ using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
-namespace Hosting.DockerClient.ComposeParser;
+namespace Hosting.DockerClient.Compose.Parser;
 
-public static class ComposeYaml
+internal static class ComposeYaml
 {
 
     public static readonly IDeserializer Deserializer = new StaticDeserializerBuilder(StaticYamlContext.Instance)

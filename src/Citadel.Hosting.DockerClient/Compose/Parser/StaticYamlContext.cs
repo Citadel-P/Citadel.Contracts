@@ -1,6 +1,6 @@
 ﻿using YamlDotNet.Serialization;
 
-namespace Hosting.DockerClient.ComposeParser;
+namespace Hosting.DockerClient.Compose.Parser;
 
 [YamlStaticContext]
 [YamlSerializable(typeof(ComposeFile))]
@@ -12,17 +12,19 @@ namespace Hosting.DockerClient.ComposeParser;
 [YamlSerializable(typeof(ServiceNetworkConfig))]
 [YamlSerializable(typeof(DependsOnCondition))]
 [YamlSerializable(typeof(Deploy))]
+[YamlSerializable(typeof(Resources))]
+[YamlSerializable(typeof(ResourceSpec))]
 [YamlSerializable(typeof(PortMapping))]
 [YamlSerializable(typeof(VolumeMount))]
 [YamlSerializable(typeof(BindOptions))]
 [YamlSerializable(typeof(ExternalRef))]
 [YamlSerializable(typeof(Ipam))]
+[YamlSerializable(typeof(IpamConfig))]
 [YamlSerializable(typeof(RestartPolicy))]
 [YamlSerializable(typeof(UpdateConfig))]
-[YamlSerializable(typeof(ResourceSpec))]
 [YamlSerializable(typeof(Placement))]
 [YamlSerializable(typeof(PlacementPreference))]
 public partial class StaticYamlContext : StaticContext
 {
-    public static StaticYamlContext Instance { get; } = new StaticYamlContext();
+    internal static StaticYamlContext Instance { get; } = new StaticYamlContext();
 }

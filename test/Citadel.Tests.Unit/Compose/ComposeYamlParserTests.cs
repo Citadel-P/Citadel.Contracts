@@ -1,7 +1,7 @@
-﻿using Hosting.DockerClient.ComposeParser;
+﻿using Hosting.DockerClient.Compose.Parser;
 using YamlDotNet.Serialization;
 
-namespace Tests.Unit;
+namespace Tests.Unit.Compose;
 
 public class ComposeYamlParserTests
 {
@@ -20,9 +20,32 @@ public class ComposeYamlParserTests
               DEBUG: true
             ports:
               - ""8080:80""
+            restart: on-failure
+            entrypoint: [""/custom-entrypoint.sh"", ""--flag""]
+            command: [""command-1"", ""app"", ""--debug""]
+            networks:
+              custom-network:
+                ipv4_address: 192.168.1.100
+            deploy:
+              resources:
+                limits:
+                  cpus: ""0.5""
+                  memory: ""512M""
+                reservations:
+                  cpus: ""0.25""
+                  memory: ""256M""
+          db:
+            image: postgres:latest
+            networks:
+              custom-network:
+                ipv4_address: 192.168.1.101
+
         networks:
-          default:
+          custom-network:
             driver: bridge
+            ipam:
+              config:
+                - subnet: 192.168.1.0/24
         volumes:
           data:
             driver: local
@@ -34,24 +57,44 @@ public class ComposeYamlParserTests
         var compose = Deserializer.Deserialize<ComposeFile>(yaml);
 
         Assert.NotNull(compose);
-        Assert.Single(compose.Services);
+        Assert.Equal(2, compose.Services?.Count);
         Assert.Single(compose.Networks);
         Assert.Single(compose.Volumes);
         Assert.Single(compose.Secrets);
 
-        var service = compose.Services["web"];
-        Assert.Equal("nginx:latest", service.Image);
-        Assert.Equal("8080:80", service.Ports[0].Raw);
-        Assert.Equal("tcp", service.Ports[0].Protocol);
+        var webService = compose.Services["web"];
+        Assert.Equal("nginx:latest", webService.Image);
+        Assert.Equal("8080:80", webService.Ports[0].Raw);
+        Assert.Equal("tcp", webService.Ports[0].Protocol);
 
-        var environment = service.Environment;
+        var webServiceResources = webService.Deploy?.Resources;
+        Assert.NotNull(webServiceResources);
+        Assert.Equal("0.5", webServiceResources.Limits.Cpus);
+        Assert.Equal("512M", webServiceResources.Limits.Memory);
+        Assert.Equal("0.25", webServiceResources.Reservations.Cpus);
+        Assert.Equal("256M", webServiceResources.Reservations.Memory);
+
+        var webServiceNetworks = webService.Networks;
+        Assert.NotNull(webServiceNetworks);
+        Assert.True(webServiceNetworks.ContainsKey("custom-network"));
+        Assert.Equal("192.168.1.100", webServiceNetworks["custom-network"].IPv4Address);
+
+        var dbervice = compose.Services["db"];
+        Assert.Equal("postgres:latest", dbervice.Image);
+        
+        var dbNetworks = dbervice.Networks;
+        Assert.NotNull(dbNetworks);
+        Assert.True(dbNetworks.ContainsKey("custom-network"));
+        Assert.Equal("192.168.1.101", dbNetworks["custom-network"].IPv4Address);
+
+        var environment = webService.Environment;
         Assert.Contains("NODE_ENV", environment);
         Assert.Equal("production", environment["NODE_ENV"]);
 
         var secret = compose.Secrets["mysecret"];
         Assert.Equal("./mysecret.txt", secret.File);
 
-        var network = compose.Networks["default"];
+        var network = compose.Networks["custom-network"];
         Assert.Equal("bridge", network.Driver);
 
         var volume = compose.Volumes["data"];

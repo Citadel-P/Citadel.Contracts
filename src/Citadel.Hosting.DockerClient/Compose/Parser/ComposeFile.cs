@@ -1,6 +1,6 @@
 ﻿using YamlDotNet.Serialization;
 
-namespace Hosting.DockerClient.ComposeParser;
+namespace Hosting.DockerClient.Compose.Parser;
 
 /// <summary>
 /// Represents a Docker Compose file structure. https://github.com/compose-spec/compose-spec/blob/main/spec.md
