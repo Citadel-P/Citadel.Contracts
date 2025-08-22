@@ -97,7 +97,7 @@ message EndpointSettings {
      google.protobuf.StringValue endpointID = 6;
      google.protobuf.StringValue gateway = 7;
      google.protobuf.StringValue ipAddress = 8;
-     google.protobuf.Int64Value ipPrefixLen = 9;
+     google.protobuf.Int32Value ipPrefixLen = 9;
      google.protobuf.StringValue ipv6Gateway = 10;
      google.protobuf.StringValue globalIPv6Address = 11;
      google.protobuf.Int64Value globalIPv6PrefixLen = 12;
