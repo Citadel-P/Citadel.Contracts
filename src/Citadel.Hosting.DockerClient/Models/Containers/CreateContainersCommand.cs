@@ -17,7 +17,7 @@ public sealed record CreateContainersCommand(
     List<string>? EnvVars,
     List<string>? Ports,
     List<string>? Volumes,
-    List<string>? Networks,
+    Dictionary<string, EndpointSettings>? Networks,
     List<string>? EntryPoint,
     List<string>? Command)
 {
@@ -36,13 +36,6 @@ public sealed record CreateContainersCommand(
             }
         }
 
-        var networkingConfig = new NetworkingConfig();
-        foreach (var network in Networks ?? [])
-        {
-            networkingConfig.EndpointsConfig ??= new Dictionary<string, EndpointSettings>();
-            networkingConfig.EndpointsConfig.Add(network, new EndpointSettings());
-        }
-
         return new Body() { 
             Image = ImageId,
             WorkingDir = WorkingDir.NullIfEmpty(),
@@ -59,7 +52,7 @@ public sealed record CreateContainersCommand(
             Labels = Labels,
             Env = EnvVars.NullIfEmpty(),
             Volumes = Volumes.NullIfEmpty()?.ToDictionary(c => c, c => new EmptyStruct()),
-            NetworkingConfig = networkingConfig,
+            NetworkingConfig = new NetworkingConfig() { EndpointsConfig = Networks },
             Entrypoint = EntryPoint.NullIfEmpty(),
             Cmd = Command.NullIfEmpty()
         };

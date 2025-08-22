@@ -64,8 +64,8 @@ public static class EndpointHandlers
                 ? TypedResults.Problem(ToValidationProblem(result))
                 : TypedResults.Problem(error?.Message, statusCode: statusCode);
         }
-
-        return TypedResults.Problem($"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
+        
+        return TypedResults.Problem(error?.Message ?? $"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
     }
 
     private static ProblemHttpResult HandleClientRpcException(LightResults.IResult result, IError error, ClientRpcException rpcException)

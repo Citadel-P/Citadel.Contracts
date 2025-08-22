@@ -100,7 +100,7 @@ message CreateContainerRequest {
     repeated string EnvVars = 12;
     repeated string Ports = 13;
     repeated string Volumes = 14;
-    repeated string Networks = 15;
+    map<string, citadel.agent.common.v1.EndpointSettings> Networks = 15;
     repeated string EntryPoint = 16;
     repeated string Command = 17;
 }

@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using Hosting.DockerClient.Compose.Parser;
+using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Containers;
 using Hosting.DockerClient.Models.Images;
 using Hosting.DockerClient.Models.Networks;
@@ -64,7 +65,7 @@ internal sealed class DeploymentPlanner(IContainerService containerService, IIma
         }
 
         // 3. Compute service order (topological based on depends_on)
-        var services = compose.Services ?? new Dictionary<string, Compose.Parser.Service>();
+        var services = compose.Services ?? [];
         var order = TopologicalSortServices(services);
 
         // 4. Deploy each service in order
@@ -79,7 +80,7 @@ internal sealed class DeploymentPlanner(IContainerService containerService, IIma
             if (svc.Build != null)
             {
                 yield return new StepProgressEvent(stepPrefix + ":build", $"Service '{svcName}' has a build section. Build is not handled by planner. Ensure image is built.");
-                // Optionally you could call out to a build service here.
+                // Optionally we could call out to a build service here.
             }
 
             var image = svc.Image;
@@ -94,13 +95,22 @@ internal sealed class DeploymentPlanner(IContainerService containerService, IIma
                 yield return ev;
 
             // 4b. Create container
+            var containerId = string.Empty;
             await foreach (var ev in CreateContainerStepAsync(stepPrefix + ":create", svcName, svc, cancellationToken))
+            {
+                yield return ev;
+                if (ev is StepCompletedEvent completed && !string.IsNullOrEmpty(completed.ResourceId))
+                    containerId = completed.ResourceId;
+            }
+
+            // 4c. Start container
+            await foreach (var ev in StartContainerStepAsync(stepPrefix + ":start", svcName, containerId, svc, cancellationToken))
                 yield return ev;
 
-            // 4c. Optionally wait for healthcheck if defined
+            // 4d. Optionally wait for healthcheck if defined
             if (svc.Healthcheck != null)
             {
-                await foreach (var ev in WaitForHealthyAsync(stepPrefix + ":health", svcName, TimeSpan.FromMinutes(2), cancellationToken))
+                await foreach (var ev in WaitForHealthyAsync(stepPrefix + ":health", svcName, containerId, TimeSpan.FromMinutes(2), cancellationToken))
                     yield return ev;
             }
         }
@@ -221,11 +231,10 @@ internal sealed class DeploymentPlanner(IContainerService containerService, IIma
         yield return new StepCompletedEvent(stepId, "Image pulled");
     }
 
-    private async IAsyncEnumerable<DeploymentEvent> CreateContainerStepAsync(string stepId, string serviceName, Compose.Parser.Service svc, [EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<DeploymentEvent> CreateContainerStepAsync(string stepId, string serviceName, Parser.Service svc, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return new StepStartedEvent(stepId, $"Create container for service '{serviceName}'");
 
-        // Build CreateContainersCommand from service model
         _ = long.TryParse(svc.Deploy?.Resources?.Limits?.Cpus, out long cpuLimit);
         var createCmd = new CreateContainersCommand
         (
@@ -242,7 +251,7 @@ internal sealed class DeploymentPlanner(IContainerService containerService, IIma
             EnvVars: svc.Environment?.Select(kv => kv.Key +"="+ kv.Value).ToList(),
             Ports: svc.Ports?.Select(p => p.Raw)?.ToList(),
             Volumes: svc.Volumes?.Select(v => v.Raw)?.ToList(),
-            Networks: null,//svc.Networks?.Select(n => n.).ToList(),
+            Networks: svc.Networks?.Map(),
             EntryPoint: svc.Entrypoint?.ToList(),
             Command: svc.Command?.ToList()
         );
@@ -255,10 +264,30 @@ internal sealed class DeploymentPlanner(IContainerService containerService, IIma
         }
 
         yield return new StepProgressEvent(stepId, $"Container created: {createdContainerId}");
-        yield return new StepCompletedEvent(stepId, createdContainerId);
+        yield return new StepCompletedEvent(stepId, ResourceId: createdContainerId);
     }
 
-    private async IAsyncEnumerable<DeploymentEvent> WaitForHealthyAsync(string stepId, string serviceName, TimeSpan timeout, [EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<DeploymentEvent> StartContainerStepAsync(string stepId, string serviceName, string containerId, Parser.Service svc, [EnumeratorCancellation] CancellationToken ct)
+    {
+        yield return new StepStartedEvent(stepId, $"Start container {containerId} for service '{serviceName}'");
+
+        var patchCmd = new PatchContainersCommand
+        (
+            ContainerIds: [containerId],
+            Action: ContainerAction.START
+        );
+
+        var patchRes = await containerService.PatchAsync(patchCmd, ct);
+        if (patchRes.IsFailure(out var error))
+        {
+            yield return new StepFailedEvent(stepId, $"Failed to start container: {error.Message}");
+            yield break;
+        }
+
+        yield return new StepCompletedEvent(stepId, "Container started");
+    }
+
+    private async IAsyncEnumerable<DeploymentEvent> WaitForHealthyAsync(string stepId, string serviceName, string containerId, TimeSpan timeout, [EnumeratorCancellation] CancellationToken ct)
     {
         yield return new StepStartedEvent(stepId, $"Waiting for service '{serviceName}' health check");
 
@@ -267,27 +296,19 @@ internal sealed class DeploymentPlanner(IContainerService containerService, IIma
         {
             ct.ThrowIfCancellationRequested();
 
-            // find the container by name
-            var filters = new Dictionary<string, IDictionary<string, bool>>
+            var inspectRes = await containerService.InspectAsync(containerId, ct);
+            if (inspectRes.IsSuccess(out var inspect))
             {
-                { "name", new Dictionary<string, bool> { { serviceName, true } } }
-            };
-            var result = await containerService.ListContainersAsync(new ListContainersCommand ( All: true, Filters: filters), ct);
-            if (result.IsSuccess(out var containers))
-            {
-                var container = containers.Values.FirstOrDefault();
-                if (container != null)
+                if (inspect.State.Health.Status == HealthStatus.Healthy)
                 {
-                    if (container.State == ContainerSummaryState.Running)
-                    {
-                        yield return new StepCompletedEvent(stepId, "Service running");
-                        yield break;
-                    }
-                    yield return new StepProgressEvent(stepId, $"Current state: {container.State}");
+                    yield return new StepCompletedEvent(stepId, "Service healthy");
+                    yield break;
                 }
+
+                yield return new StepProgressEvent(stepId, $"Current container status: {inspect.State.Status}, health: {inspect.State.Health.Status}");
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            await Task.Delay(TimeSpan.FromSeconds(3), ct);
         }
 
         yield return new StepFailedEvent(stepId, "Health check timeout");
