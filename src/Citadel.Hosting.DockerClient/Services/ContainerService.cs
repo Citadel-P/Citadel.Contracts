@@ -2,6 +2,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Google.Type;
 using Hosting.Common.ErrorTypes;
 using Hosting.Common.ObjectPoolManager;
 using Hosting.DockerClient.Extensions;
@@ -309,22 +310,9 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             tail: "50",
             cancellationToken: cancellationToken);
 
-        var enumerator = streamUtilService.MonitorStreamForBytesAsync(streamTask, cancellationToken).GetAsyncEnumerator(cancellationToken);
-
-        var timeout = Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
-
-        if (await Task.WhenAny(enumerator.MoveNextAsync().AsTask(), timeout) is Task<bool> firstResult && await firstResult)
+        await foreach (var snapshot in streamUtilService.MonitorStreamForBytesAsync(streamTask, cancellationToken))
         {
-            yield return enumerator.Current; // yield the first log bytes directly
-        }
-        else
-        {
-            yield return Encoding.UTF8.GetBytes("No logs available yet.");
-        }
-
-        while (await enumerator.MoveNextAsync())
-        {
-            yield return enumerator.Current; // yield subsequent bytes directly
+            yield return snapshot;
             await Task.Delay(50, cancellationToken);
         }
     }
