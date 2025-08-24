@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
@@ -8,60 +8,87 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Hosting.DockerClient.Services;
 
+/// <summary>
+/// Provides services for monitoring and parsing different types of streams from the Docker engine,
+/// </summary>
 public interface IStreamService
 {
-    IAsyncEnumerable<string> MonitorStreamForStringsAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Monitors a raw stream from Docker and yields processed byte arrays, typically representing log lines.
+    /// It handles both framed (multiplexed) and unframed streams automatically.
+    /// ANSI escape codes and whitespace are stripped from the output.
+    /// </summary>
     IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A convenience wrapper around MonitorStreamForBytesAsync that decodes the resulting byte arrays into UTF-8 strings.
+    /// </summary>
+    IAsyncEnumerable<string> MonitorStreamForStringsAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Monitors a stream of JSON objects, deserializing them into objects of type T.
+    /// </summary>
     IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo<T> jsonTypeInfo, CancellationToken cancellationToken = default) where T : class;
 }
 
 internal class StreamService : IStreamService
 {
     private const int HeaderLength = 8;
-    private const int MaxPayloadLength = 2_000_000; // ~2MB
+    private const int MaxPayloadLength = 2_000_000; // ~2MB safety limit
 
+    /// <inheritdoc/>
     public async IAsyncEnumerable<string> MonitorStreamForStringsAsync(Task<Stream> streamTask, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        await foreach (var byteMemory in MonitorStreamForBytesAsync(streamTask, cancellationToken).WithCancellation(cancellationToken))
+        var byteStream = MonitorStreamForBytesAsync(streamTask, cancellationToken);
+
+        await foreach (var byteMemory in byteStream.WithCancellation(cancellationToken))
         {
             yield return Encoding.UTF8.GetString(byteMemory.Span);
         }
     }
 
+    /// <inheritdoc/>
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesAsync(Task<Stream> streamTask, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var stream = await streamTask.ConfigureAwait(false);
+        var byteStream = MonitorStreamForBytesCoreAsync(stream, cancellationToken);
+        await foreach (var item in byteStream.WithCancellation(cancellationToken))
+        {
+            yield return item;
+        }
+    }
 
+    /// <summary>
+    /// The core implementation for processing raw byte streams. Assumes a valid, open stream.
+    /// </summary>
+    private async IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesCoreAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
         var bufferPool = MemoryPool<byte>.Shared;
         using var rentedPrimaryBuffer = bufferPool.Rent(8192);
         var primaryBuffer = rentedPrimaryBuffer.Memory;
         int bufferedBytesCount = 0;
 
-        // Perform an initial read to determine if the stream is framed or not.
         bufferedBytesCount = await stream.ReadAsync(primaryBuffer, cancellationToken);
         if (bufferedBytesCount == 0)
         {
             yield break;
         }
 
-        // Check if the stream is using the Docker log frame format.
         if (IsFramedLog(bufferedBytesCount, primaryBuffer))
         {
             // --- Framed Log Processing Logic ---
             int bufferOffset = 0;
             while (!cancellationToken.IsCancellationRequested)
             {
-                // Ensure we have enough data for a header.
                 if (bufferedBytesCount < HeaderLength)
                 {
-                    // If not, shift remaining bytes to the start and read more data.
                     if (bufferedBytesCount > 0 && bufferOffset > 0)
                     {
                         primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
                     }
                     bufferOffset = 0;
                     int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
-                    if (bytesRead == 0) yield break; // End of stream
+                    if (bytesRead == 0) yield break;
                     bufferedBytesCount += bytesRead;
                     continue;
                 }
@@ -73,13 +100,12 @@ internal class StreamService : IStreamService
                 {
                     throw new InvalidDataException("Invalid payload length detected.");
                 }
-                // Move offset past the header.
+
                 bufferOffset += HeaderLength;
                 bufferedBytesCount -= HeaderLength;
 
                 if (payloadLength > 0)
                 {
-                    // The full payload might not be in the buffer yet. Read until it is.
                     while (bufferedBytesCount < payloadLength && !cancellationToken.IsCancellationRequested)
                     {
                         if (bufferOffset > 0)
@@ -87,30 +113,21 @@ internal class StreamService : IStreamService
                             primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
                             bufferOffset = 0;
                         }
-
-                        // Note: This assumes the payload fits in the primaryBuffer. For extremely large
-                        // payloads, a more complex, chunked-reading approach would be needed.
-                        // Given the buffer size and typical log sizes, this is a reasonable assumption.
                         int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
-                        if (bytesRead == 0) yield break; // Stream ended unexpectedly.
+                        if (bytesRead == 0) yield break;
                         bufferedBytesCount += bytesRead;
                     }
 
                     if (bufferedBytesCount >= payloadLength)
                     {
                         var payload = primaryBuffer.Slice(bufferOffset, payloadLength);
-
                         int cleanedLength = StripAnsiInPlace(payload.Span);
                         var cleanedPayload = payload.Slice(0, cleanedLength);
-
                         int trimmedLength = TrimLineInPlace(cleanedPayload.Span);
-                        var trimmedPayload = cleanedPayload.Slice(0, trimmedLength);
-
-                        if (!trimmedPayload.IsEmpty)
+                        if (trimmedLength > 0)
                         {
-                            yield return trimmedPayload;
+                            yield return cleanedPayload.Slice(0, trimmedLength);
                         }
-
                         bufferOffset += payloadLength;
                         bufferedBytesCount -= payloadLength;
                     }
@@ -129,18 +146,13 @@ internal class StreamService : IStreamService
                 if (newLineIndex != -1)
                 {
                     var line = primaryBuffer.Slice(bufferOffset, newLineIndex);
-
                     int cleanedLength = StripAnsiInPlace(line.Span);
                     var cleanedLine = line.Slice(0, cleanedLength);
-
                     int trimmedLength = TrimLineInPlace(cleanedLine.Span);
-                    var trimmedLine = cleanedLine.Slice(0, trimmedLength);
-
-                    if (!trimmedLine.IsEmpty)
+                    if (trimmedLength > 0)
                     {
-                        yield return trimmedLine;
+                        yield return cleanedLine.Slice(0, trimmedLength);
                     }
-
                     bufferOffset += newLineIndex + 1;
                     bufferedBytesCount -= (newLineIndex + 1);
                     continue;
@@ -168,10 +180,9 @@ internal class StreamService : IStreamService
                         int cleanedLength = StripAnsiInPlace(finalLine.Span);
                         var cleanedFinal = finalLine.Slice(0, cleanedLength);
                         int trimmedLength = TrimLineInPlace(cleanedFinal.Span);
-                        var trimmedFinal = cleanedFinal.Slice(0, trimmedLength);
-                        if (!trimmedFinal.IsEmpty)
+                        if (trimmedLength > 0)
                         {
-                            yield return trimmedFinal;
+                            yield return cleanedFinal.Slice(0, trimmedLength);
                         }
                     }
                     break;
@@ -181,11 +192,32 @@ internal class StreamService : IStreamService
         }
     }
 
+    /// <inheritdoc/>
     public async IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo<T> jsonTypeInfo, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         where T : class
     {
-        // TODO: handle error gracefully when task throws an exception
+        // This public wrapper handles the setup phase. If streamTask fails, the exception
+        // is thrown here, before any iteration begins, and can be caught by the consumer.
         using var stream = await streamTask.ConfigureAwait(false);
+
+        // Once the stream is acquired, we delegate to the core iterator method.
+        var messages = MonitorStreamForMessagesCoreAsync(stream, jsonTypeInfo, cancellationToken);
+
+        await foreach (var message in messages.WithCancellation(cancellationToken))
+        {
+            yield return message;
+        }
+    }
+
+    /// <summary>
+    /// The core iterator for JSON message streams. It assumes a valid, open stream.
+    /// </summary>
+    private async IAsyncEnumerable<T> MonitorStreamForMessagesCoreAsync<T>(
+        Stream stream,
+        JsonTypeInfo<T> jsonTypeInfo,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        where T : class
+    {
         var reader = PipeReader.Create(stream);
         while (true)
         {
@@ -216,54 +248,44 @@ internal class StreamService : IStreamService
                 break;
             }
         }
-
         await reader.CompleteAsync().ConfigureAwait(false);
     }
+
+    #region Helper Methods
 
     private static bool TryParseJson<T>(ref ReadOnlySequence<byte> buffer, JsonTypeInfo<T> jsonTypeInfo, out T? result) where T : class
     {
         var reader = new Utf8JsonReader(buffer, isFinalBlock: false, state: default);
-
-        // Storing the original buffer start is crucial for slicing later.
-        var originalBufferStart = buffer.Start;
-
         try
         {
-            // Attempt to deserialize. If the buffer is incomplete, JsonSerializer will return null
-            // without throwing, which is the behavior we want.
-            result = JsonSerializer.Deserialize(ref reader, jsonTypeInfo);
-
-            if (result != null)
+            if (JsonSerializer.Deserialize(ref reader, jsonTypeInfo) is T item)
             {
+                result = item;
                 buffer = buffer.Slice(reader.BytesConsumed);
                 return true;
             }
         }
         catch (JsonException)
         {
-            // This indicates malformed JSON, not just an incomplete object.
-            // We can't recover from this, so we should probably advance past the broken data.
-            // A more robust implementation might try to find the next '{' to recover.
-            // For now, we'll treat it as an unrecoverable error for this buffer segment.
+            // Malformed JSON detected. To prevent an infinite loop, we advance the buffer past the invalid data.
+            // A more advanced implementation might try to find the next valid JSON start token '{'.
             result = default;
-            // To avoid an infinite loop on malformed JSON, we advance the buffer.
             buffer = buffer.Slice(buffer.End);
             return false;
         }
-
-        // If we're here, it means we have an incomplete JSON object. We need more data.
+        // Incomplete JSON object, need more data.
         result = default;
         return false;
     }
 
-    static bool IsFramedLog(int initialBytesRead, ReadOnlyMemory<byte> buffer) =>
+    private static bool IsFramedLog(int initialBytesRead, ReadOnlyMemory<byte> buffer) =>
         initialBytesRead >= HeaderLength &&
         buffer.Span[0] is >= 0 and <= 2 && // Stream type: stdin, stdout, stderr
         buffer.Span[1] == 0 &&
         buffer.Span[2] == 0 &&
         buffer.Span[3] == 0;
 
-    static int StripAnsiInPlace(Span<byte> span)
+    private static int StripAnsiInPlace(Span<byte> span)
     {
         int writeIndex = 0;
         for (int readIndex = 0; readIndex < span.Length; readIndex++)
@@ -288,11 +310,7 @@ internal class StreamService : IStreamService
         return writeIndex;
     }
 
-    /// <summary>
-    /// Trims leading and trailing CR and LF characters from a Span<byte> in-place.
-    /// </summary>
-    /// <returns>The new length of the span after trimming.</returns>
-    static int TrimLineInPlace(Span<byte> span)
+    private static int TrimLineInPlace(Span<byte> span)
     {
         int start = 0;
         while (start < span.Length && (span[start] == (byte)'\r' || span[start] == (byte)'\n'))
@@ -313,4 +331,6 @@ internal class StreamService : IStreamService
         }
         return newLength < 0 ? 0 : newLength;
     }
+
+    #endregion
 }
