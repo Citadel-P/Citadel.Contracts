@@ -8,377 +8,329 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Hosting.DockerClient.Services;
 
+/// <summary>
+/// Provides services for monitoring and parsing different types of streams from the Docker engine,
+/// </summary>
 public interface IStreamService
 {
+    /// <summary>
+    /// Monitors a raw stream from Docker and yields processed byte arrays, typically representing log lines.
+    /// It handles both framed (multiplexed) and unframed streams automatically.
+    /// ANSI escape codes and whitespace are stripped from the output.
+    /// </summary>
     IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A convenience wrapper around MonitorStreamForBytesAsync that decodes the resulting byte arrays into UTF-8 strings.
+    /// </summary>
     IAsyncEnumerable<string> MonitorStreamForStringsAsync(Task<Stream> streamTask, CancellationToken cancellationToken = default);
 
-    IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo jsonTypeInfo, CancellationToken cancellationToken = default) where T : class;
+    /// <summary>
+    /// Monitors a stream of JSON objects, deserializing them into objects of type T.
+    /// </summary>
+    IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo<T> jsonTypeInfo, CancellationToken cancellationToken = default) where T : class;
 }
 
 internal class StreamService : IStreamService
 {
     private const int HeaderLength = 8;
-    private const int MaxPayloadLength = 2_000_000; // ~2MB
-    private const int DefaultPrimaryBufferSize = 8192;
+    private const int MaxPayloadLength = 2_000_000; // ~2MB safety limit
 
-    public async IAsyncEnumerable<string> MonitorStreamForStringsAsync(
-        Task<Stream> streamTask,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    /// <inheritdoc/>
+    public async IAsyncEnumerable<string> MonitorStreamForStringsAsync(Task<Stream> streamTask, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        using var stream = await streamTask.ConfigureAwait(false);
+        var byteStream = MonitorStreamForBytesAsync(streamTask, cancellationToken);
 
-        var bufferPool = MemoryPool<byte>.Shared;
-        using var rentedPrimaryBuffer = bufferPool.Rent(8192);
-        var primaryBufferMemory = rentedPrimaryBuffer.Memory;
-
-        char[] charBuffer = ArrayPool<char>.Shared.Rent(8192);
-        var charBufferMemory = charBuffer.AsMemory();
-        Decoder decoder = Encoding.UTF8.GetDecoder();
-
-        try
+        await foreach (var byteMemory in byteStream.WithCancellation(cancellationToken))
         {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeoutCts.CancelAfter(TimeSpan.FromSeconds(30));
-
-                int initialBytesRead;
-                try
-                {
-                    // Read up to HeaderLength bytes into the beginning of our primary buffer memory
-                    initialBytesRead = await stream.ReadAsync(primaryBufferMemory.Slice(0, HeaderLength), timeoutCts.Token);
-                }
-                catch (OperationCanceledException ex) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-                {
-                    Console.WriteLine("Docker log stream no data received within timeout for a new frame/line.");
-                    yield break;
-                }
-
-                if (initialBytesRead == 0)
-                {
-                    Console.WriteLine("Docker log stream ended gracefully.");
-                    yield break;
-                }
-
-                if (IsFramedLog(initialBytesRead, primaryBufferMemory))
-                {
-                    // It's a framed log. Header is in primaryBufferMemory.Span.
-                    // Access Span again for BinaryPrimitives.ReadInt32BigEndian
-                    int payloadLength = BinaryPrimitives.ReadInt32BigEndian(primaryBufferMemory.Span.Slice(4, 4));
-
-                    if (payloadLength < 0 || payloadLength > MaxPayloadLength)
-                        throw new InvalidDataException("Invalid payload length detected. Stream corrupted.");
-
-                    if (payloadLength == 0) continue;
-
-                    IMemoryOwner<byte>? tempRentedPayloadBuffer = null;
-                    Memory<byte> currentPayloadMemory = payloadLength > primaryBufferMemory.Length - HeaderLength
-                        ? (tempRentedPayloadBuffer = bufferPool.Rent(payloadLength)).Memory[..payloadLength]
-                        : primaryBufferMemory.Slice(HeaderLength, payloadLength);
-
-                    int bytesReadForPayload = 0;
-                    while (bytesReadForPayload < payloadLength)
-                    {
-                        var read = await stream.ReadAsync(currentPayloadMemory.Slice(bytesReadForPayload), cancellationToken);
-                        if (read == 0)
-                            throw new IOException("Stream ended unexpectedly while reading payload.");
-
-                        bytesReadForPayload += read;
-                    }
-
-                    int charsDecoded = decoder.GetChars(currentPayloadMemory.Span, charBufferMemory.Span, flush: false);
-                    if (charsDecoded > 0)
-                    {
-                        var cleaned = StripAnsiInPlace(charBufferMemory.Span.Slice(0, charsDecoded));
-                        var trimmed = TrimLineInPlace(cleaned);
-                        if (!trimmed.IsEmpty)
-                            yield return new string(trimmed);
-                    }
-
-                    tempRentedPayloadBuffer?.Dispose();
-                }
-                // It's not a framed log; treat as raw text
-                else
-                {
-                    int currentReadLength = initialBytesRead;
-                    while (currentReadLength < primaryBufferMemory.Length)
-                    {
-                        int read = await stream.ReadAsync(primaryBufferMemory.Slice(currentReadLength, 1), cancellationToken);
-                        if (read == 0 || primaryBufferMemory.Span[currentReadLength] == '\n')
-                            break;
-                        currentReadLength += read;
-                    }
-
-                    // Decode the raw line from primaryBufferMemory.Span to charBufferMemory.Span
-                    int charsDecoded = decoder.GetChars(primaryBufferMemory.Span.Slice(0, currentReadLength), charBufferMemory.Span, flush: false);
-                    if (charsDecoded > 0)
-                    {
-                        var cleaned = StripAnsiInPlace(charBufferMemory.Span.Slice(0, charsDecoded));
-                        var trimmed = TrimLineInPlace(cleaned);
-                        if (!trimmed.IsEmpty)
-                            yield return new string(trimmed);
-                    }
-                }
-            }
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(charBuffer, clearArray: true);
+            yield return Encoding.UTF8.GetString(byteMemory.Span);
         }
     }
 
+    /// <inheritdoc/>
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesAsync(Task<Stream> streamTask, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var stream = await streamTask.ConfigureAwait(false);
+        var byteStream = MonitorStreamForBytesCoreAsync(stream, cancellationToken);
+        await foreach (var item in byteStream.WithCancellation(cancellationToken))
+        {
+            yield return item;
+        }
+    }
 
+    /// <summary>
+    /// The core implementation for processing raw byte streams. Assumes a valid, open stream.
+    /// </summary>
+    private async IAsyncEnumerable<ReadOnlyMemory<byte>> MonitorStreamForBytesCoreAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
         var bufferPool = MemoryPool<byte>.Shared;
         using var rentedPrimaryBuffer = bufferPool.Rent(8192);
-        var primaryBufferMemory = rentedPrimaryBuffer.Memory;
+        var primaryBuffer = rentedPrimaryBuffer.Memory;
         int bufferedBytesCount = 0;
 
-        bufferedBytesCount = await stream.ReadAsync(primaryBufferMemory[..HeaderLength], cancellationToken);
-        if (bufferedBytesCount == 0) yield break;
-
-        if (IsFramedLog(bufferedBytesCount, primaryBufferMemory))
+        bufferedBytesCount = await stream.ReadAsync(primaryBuffer, cancellationToken);
+        if (bufferedBytesCount == 0)
         {
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                int payloadLength = BinaryPrimitives.ReadInt32BigEndian(primaryBufferMemory.Span.Slice(4, 4));
-
-                if (payloadLength < 0 || payloadLength > MaxPayloadLength)
-                    throw new InvalidDataException("Invalid payload length detected.");
-
-                if (payloadLength > 0)
-                {
-                    IMemoryOwner<byte>? tempRentedPayloadBuffer = null;
-                    try
-                    {
-                        Memory<byte> payloadMemory = payloadLength > primaryBufferMemory.Length
-                            ? (tempRentedPayloadBuffer = bufferPool.Rent(payloadLength)).Memory[..payloadLength]
-                            : primaryBufferMemory[..payloadLength];
-
-                        await stream.ReadExactlyAsync(payloadMemory, cancellationToken);
-
-                        var cleaned = StripAnsiInPlace(payloadMemory.Span);
-                        var trimmed = TrimLineInPlace(cleaned);
-
-                        if (!trimmed.IsEmpty)
-                        {
-                            yield return payloadMemory[..trimmed.Length];
-                        }
-                    }
-                    finally
-                    {
-                        tempRentedPayloadBuffer?.Dispose();
-                    }
-                }
-
-                int nextHeaderRead = await stream.ReadAsync(primaryBufferMemory.Slice(0, HeaderLength), cancellationToken);
-                if (nextHeaderRead < HeaderLength) yield break;
-            }
             yield break;
         }
 
-        while (!cancellationToken.IsCancellationRequested)
+        if (IsFramedLog(bufferedBytesCount, primaryBuffer))
         {
-            int newLineIndex = primaryBufferMemory.Span[..bufferedBytesCount].IndexOf((byte)'\n');
-
-            if (newLineIndex != -1)
+            // --- Framed Log Processing Logic ---
+            int bufferOffset = 0;
+            while (!cancellationToken.IsCancellationRequested)
             {
-                var lineToProcess = primaryBufferMemory[..(newLineIndex + 1)]; // includes '\n'
-
-                var cleaned = StripAnsiInPlace(lineToProcess.Span);
-                var trimmed = TrimLineInPlace(cleaned);
-                if (!trimmed.IsEmpty)
+                if (bufferedBytesCount < HeaderLength)
                 {
-                    // Return a slice of the original Memory<byte>
-                    yield return primaryBufferMemory[..trimmed.Length];
-                }
-
-                primaryBufferMemory.Span[(newLineIndex + 1)..bufferedBytesCount].CopyTo(primaryBufferMemory.Span);
-                bufferedBytesCount -= (newLineIndex + 1);
-
-                continue;
-            }
-
-            if (bufferedBytesCount == primaryBufferMemory.Length)
-            {
-                var cleaned = StripAnsiInPlace(primaryBufferMemory.Span);
-                var trimmed = TrimLineInPlace(cleaned);
-                if (!trimmed.IsEmpty)
-                {
-                    yield return primaryBufferMemory.Slice(0, trimmed.Length);
-                }
-
-                bufferedBytesCount = 0;
-                continue;
-            }
-
-            int bytesRead = await stream.ReadAsync(primaryBufferMemory.Slice(bufferedBytesCount), cancellationToken);
-            if (bytesRead == 0)
-            {
-                if (bufferedBytesCount > 0)
-                {
-                    var finalLine = primaryBufferMemory[..bufferedBytesCount];
-                    var cleaned = StripAnsiInPlace(finalLine.Span);
-                    var trimmed = TrimLineInPlace(cleaned);
-                    if (!trimmed.IsEmpty)
+                    if (bufferedBytesCount > 0 && bufferOffset > 0)
                     {
-                        yield return primaryBufferMemory[..trimmed.Length];
+                        primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
+                    }
+                    bufferOffset = 0;
+                    int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
+                    if (bytesRead == 0) yield break;
+                    bufferedBytesCount += bytesRead;
+                    continue;
+                }
+
+                var headerSpan = primaryBuffer.Span.Slice(bufferOffset, HeaderLength);
+                int payloadLength = BinaryPrimitives.ReadInt32BigEndian(headerSpan.Slice(4, 4));
+
+                if (payloadLength < 0 || payloadLength > MaxPayloadLength)
+                {
+                    throw new InvalidDataException("Invalid payload length detected.");
+                }
+
+                bufferOffset += HeaderLength;
+                bufferedBytesCount -= HeaderLength;
+
+                if (payloadLength > 0)
+                {
+                    while (bufferedBytesCount < payloadLength && !cancellationToken.IsCancellationRequested)
+                    {
+                        if (bufferOffset > 0)
+                        {
+                            primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
+                            bufferOffset = 0;
+                        }
+                        int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
+                        if (bytesRead == 0) yield break;
+                        bufferedBytesCount += bytesRead;
+                    }
+
+                    if (bufferedBytesCount >= payloadLength)
+                    {
+                        var payload = primaryBuffer.Slice(bufferOffset, payloadLength);
+                        int cleanedLength = StripAnsiInPlace(payload.Span);
+                        var cleanedPayload = payload.Slice(0, cleanedLength);
+                        int trimmedLength = TrimLineInPlace(cleanedPayload.Span);
+                        if (trimmedLength > 0)
+                        {
+                            yield return cleanedPayload.Slice(0, trimmedLength);
+                        }
+                        bufferOffset += payloadLength;
+                        bufferedBytesCount -= payloadLength;
                     }
                 }
-                break;
             }
-
-            bufferedBytesCount += bytesRead;
         }
-    }
-
-    // Check if it's a valid Docker log header
-    static bool IsFramedLog(int initialBytesRead, Memory<byte> primaryBufferMemory) 
-        => initialBytesRead >= HeaderLength &&
-            primaryBufferMemory.Span[1] == 0 &&
-            primaryBufferMemory.Span[2] == 0 &&
-            primaryBufferMemory.Span[3] == 0;
-
-
-
-    // Simple trim method for byte array (trim \r\n from start and end)
-    static ReadOnlySpan<byte> TrimLineInPlace(byte[] input)
-    {
-        int start = 0;
-        int end = input.Length - 1;
-
-        // Trim only leading CR/LF
-        while (start <= end && (input[start] == (byte)'\r' || input[start] == (byte)'\n'))
-            start++;
-
-        // Trim only trailing CR/LF
-        while (end >= start && (input[end] == (byte)'\r' || input[end] == (byte)'\n'))
-            end--;
-
-        return input.AsSpan(start, end - start + 1);
-    }
-
-    static byte[] StripAnsiInPlace(ReadOnlySpan<byte> span)
-    {
-        Span<byte> buffer = stackalloc byte[span.Length];
-        int write = 0;
-
-        for (int read = 0; read < span.Length; read++)
+        else
         {
-            if (span[read] == 0x1B && read + 1 < span.Length && span[read + 1] == (byte)'[')
+            // --- Unframed (Raw) Log Processing Logic ---
+            int bufferOffset = 0;
+            while (!cancellationToken.IsCancellationRequested)
             {
-                // Skip ESC[
-                read += 2;
+                var searchSpan = primaryBuffer.Span.Slice(bufferOffset, bufferedBytesCount);
+                int newLineIndex = searchSpan.IndexOf((byte)'\n');
 
-                // Skip parameters
-                while (read < span.Length &&
-                       ((span[read] >= (byte)'0' && span[read] <= (byte)'9') || span[read] == (byte)';'))
-                    read++;
+                if (newLineIndex != -1)
+                {
+                    var line = primaryBuffer.Slice(bufferOffset, newLineIndex);
+                    int cleanedLength = StripAnsiInPlace(line.Span);
+                    var cleanedLine = line.Slice(0, cleanedLength);
+                    int trimmedLength = TrimLineInPlace(cleanedLine.Span);
+                    if (trimmedLength > 0)
+                    {
+                        yield return cleanedLine.Slice(0, trimmedLength);
+                    }
+                    bufferOffset += newLineIndex + 1;
+                    bufferedBytesCount -= (newLineIndex + 1);
+                    continue;
+                }
 
-                // Skip final command char if present
-                if (read < span.Length &&
-                    (span[read] == (byte)'m' || span[read] == (byte)'G' ||
-                     span[read] == (byte)'K' || span[read] == (byte)'H'))
-                    continue; // loop will increment read
-            }
+                if (bufferOffset > 0)
+                {
+                    primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
+                    bufferOffset = 0;
+                }
 
-            buffer[write++] = span[read];
-        }
+                if (bufferedBytesCount == primaryBuffer.Length)
+                {
+                    yield return primaryBuffer.Slice(0, bufferedBytesCount);
+                    bufferedBytesCount = 0;
+                    continue;
+                }
 
-        // Copy only the used part
-        var result = new byte[write];
-        buffer[..write].CopyTo(result);
-        return result;
-    }
-
-    private static Span<char> TrimLineInPlace(Span<char> input)
-    {
-        int start = 0, end = input.Length - 1;
-
-        while (start <= end && (input[start] == '\r' || input[start] == '\n')) start++;
-        while (end >= start && (input[end] == '\r' || input[end] == '\n')) end--;
-
-        return input.Slice(start, end - start + 1);
-    }
-
-    private static Span<char> StripAnsiInPlace(Span<char> span)
-    {
-        int write = 0;
-        for (int read = 0; read < span.Length; read++)
-        {
-            if (span[read] == '\x1B' && read + 1 < span.Length && span[read + 1] == '[')
-            {
-                // Skip until a letter (m, G, K, or H)
-                read += 2;
-                while (read < span.Length && (char.IsDigit(span[read]) || span[read] == ';'))
-                    read++;
-
-                if (read < span.Length && (span[read] == 'm' || span[read] == 'G' || span[read] == 'K' || span[read] == 'H'))
-                    continue; // skip the final ANSI character
-            }
-
-            if (read < span.Length)
-            {
-                span[write++] = span[read];
+                int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
+                if (bytesRead == 0)
+                {
+                    if (bufferedBytesCount > 0)
+                    {
+                        var finalLine = primaryBuffer.Slice(0, bufferedBytesCount);
+                        int cleanedLength = StripAnsiInPlace(finalLine.Span);
+                        var cleanedFinal = finalLine.Slice(0, cleanedLength);
+                        int trimmedLength = TrimLineInPlace(cleanedFinal.Span);
+                        if (trimmedLength > 0)
+                        {
+                            yield return cleanedFinal.Slice(0, trimmedLength);
+                        }
+                    }
+                    break;
+                }
+                bufferedBytesCount += bytesRead;
             }
         }
-        return span[..write];
     }
 
-    public async IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo jsonTypeInfo, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    /// <inheritdoc/>
+    public async IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo<T> jsonTypeInfo, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         where T : class
     {
+        // This public wrapper handles the setup phase. If streamTask fails, the exception
+        // is thrown here, before any iteration begins, and can be caught by the consumer.
         using var stream = await streamTask.ConfigureAwait(false);
-        var reader = PipeReader.Create(stream);
 
+        // Once the stream is acquired, we delegate to the core iterator method.
+        var messages = MonitorStreamForMessagesCoreAsync(stream, jsonTypeInfo, cancellationToken);
+
+        await foreach (var message in messages.WithCancellation(cancellationToken))
+        {
+            yield return message;
+        }
+    }
+
+    /// <summary>
+    /// The core iterator for JSON message streams. It assumes a valid, open stream.
+    /// </summary>
+    private async IAsyncEnumerable<T> MonitorStreamForMessagesCoreAsync<T>(
+        Stream stream,
+        JsonTypeInfo<T> jsonTypeInfo,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        where T : class
+    {
+        var reader = PipeReader.Create(stream);
         while (true)
         {
-            var result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            var buffer = result.Buffer;
-
-            SequencePosition consumed = buffer.Start;
-            SequencePosition examined = buffer.End;
-
+            ReadResult result;
             try
             {
-                while (TryParseJson(ref buffer, out T item, jsonTypeInfo))
-                {
-                    if (item != null)
-                        yield return item;
+                result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
 
-                    consumed = buffer.Start;
+            var buffer = result.Buffer;
+
+            while (TryParseJson(ref buffer, jsonTypeInfo, out T? item))
+            {
+                if (item != null)
+                {
+                    yield return item;
                 }
             }
-            finally
-            {
-                reader.AdvanceTo(consumed, examined);
-            }
+
+            reader.AdvanceTo(buffer.Start, buffer.End);
 
             if (result.IsCompleted)
+            {
                 break;
+            }
         }
-
         await reader.CompleteAsync().ConfigureAwait(false);
     }
 
-    private static bool TryParseJson<T>(ref ReadOnlySequence<byte> buffer, out T result, JsonTypeInfo jsonTypeInfo) where T : class
+    #region Helper Methods
+
+    private static bool TryParseJson<T>(ref ReadOnlySequence<byte> buffer, JsonTypeInfo<T> jsonTypeInfo, out T? result) where T : class
     {
         var reader = new Utf8JsonReader(buffer, isFinalBlock: false, state: default);
-
         try
         {
-            result = JsonSerializer.Deserialize(ref reader, jsonTypeInfo) as T;
-            buffer = buffer.Slice(reader.BytesConsumed);
-            return result != null;
+            if (JsonSerializer.Deserialize(ref reader, jsonTypeInfo) is T item)
+            {
+                result = item;
+                buffer = buffer.Slice(reader.BytesConsumed);
+                return true;
+            }
         }
-        catch
+        catch (JsonException)
         {
+            // Malformed JSON detected. To prevent an infinite loop, we advance the buffer past the invalid data.
+            // A more advanced implementation might try to find the next valid JSON start token '{'.
             result = default;
+            buffer = buffer.Slice(buffer.End);
             return false;
         }
+        // Incomplete JSON object, need more data.
+        result = default;
+        return false;
     }
 
+    private static bool IsFramedLog(int initialBytesRead, ReadOnlyMemory<byte> buffer) =>
+        initialBytesRead >= HeaderLength &&
+        buffer.Span[0] is >= 0 and <= 2 && // Stream type: stdin, stdout, stderr
+        buffer.Span[1] == 0 &&
+        buffer.Span[2] == 0 &&
+        buffer.Span[3] == 0;
+
+    private static int StripAnsiInPlace(Span<byte> span)
+    {
+        int writeIndex = 0;
+        for (int readIndex = 0; readIndex < span.Length; readIndex++)
+        {
+            if (span[readIndex] == 0x1B && readIndex + 1 < span.Length && span[readIndex + 1] == (byte)'[')
+            {
+                readIndex += 2;
+                while (readIndex < span.Length && ((span[readIndex] >= (byte)'0' && span[readIndex] <= (byte)'9') || span[readIndex] == (byte)';'))
+                {
+                    readIndex++;
+                }
+                if (readIndex < span.Length && (span[readIndex] >= 0x40 && span[readIndex] <= 0x7E))
+                {
+                    continue;
+                }
+            }
+            if (readIndex < span.Length)
+            {
+                span[writeIndex++] = span[readIndex];
+            }
+        }
+        return writeIndex;
+    }
+
+    private static int TrimLineInPlace(Span<byte> span)
+    {
+        int start = 0;
+        while (start < span.Length && (span[start] == (byte)'\r' || span[start] == (byte)'\n'))
+        {
+            start++;
+        }
+
+        int end = span.Length - 1;
+        while (end >= start && (span[end] == (byte)'\r' || span[end] == (byte)'\n'))
+        {
+            end--;
+        }
+
+        int newLength = end - start + 1;
+        if (newLength > 0 && start > 0)
+        {
+            span.Slice(start, newLength).CopyTo(span);
+        }
+        return newLength < 0 ? 0 : newLength;
+    }
+
+    #endregion
 }
