@@ -82,26 +82,25 @@ message InspectImageRequest {
 }
 
 message InspectImageResponse {
-  string id = 1;
-  DescriptorMessage descriptor = 2; 
-  repeated ManifestMessage manifests = 3;
-  repeated string repoTags = 4;
-  repeated string repoDigests = 5;
-  string parent = 6;
-  string comment = 7;
-  string created = 8;
-  string dockerVersion = 9;
-  string author = 10;
-  ConfigMessage config = 11;
-  string architecture = 12;
-  string variant = 13;
-  string os = 14;
-  string osVersion = 15;
-  int64 size = 16;
-  int64 virtualSize = 17;
-  GraphDriverMessage graphDriver = 18;
-  RootFSMessage rootFS = 19;
-  MetadataMessage metadata = 20;
+	int64 size = 1;
+    string created = 2;
+    repeated string env = 3;
+    repeated string cmd = 4;
+    repeated string repoTags = 5;
+    map<string, string> containers = 6;
+    repeated HistoryImageResult layers = 7;
+    repeated string volumes = 8;
+    map<string, string> labels = 9;
+    repeated string exposedPorts= 10;
+	string id = 11;
+}
+
+message HistoryImageResult {
+	string id = 1; 
+	int64 created = 2; 
+	string createdBy = 3;
+	int64 size = 4;
+	string comment = 5;
 }
 
 message DescriptorMessage {

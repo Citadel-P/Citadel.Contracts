@@ -99,6 +99,7 @@ internal partial class VolumeContext : JsonSerializerContext
 [JsonSerializable(typeof(Size2))]
 [JsonSerializable(typeof(AttestationData))]
 [JsonSerializable(typeof(ICollection<ImageManifestSummary>))]
+[JsonSerializable(typeof(ICollection<HistoryResponseItem>))]
 internal partial class ImageContext : JsonSerializerContext
 {
 }
@@ -153,6 +154,7 @@ internal partial class MonitorEventsJsonContext : JsonSerializerContext
 }
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Default)]
+[JsonSerializable(typeof(Dictionary<string, IDictionary<string, bool>>))]
 [JsonSerializable(typeof(Dictionary<string, List<string>>))]
 [JsonSerializable(typeof(Dictionary<string, bool>))]
 public partial class FilterJsonContext : JsonSerializerContext

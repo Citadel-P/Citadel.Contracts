@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.HttpClient;
@@ -14,8 +15,9 @@ namespace Hosting.DockerClient.Services;
 public interface IImageService
 {
     Task<Result<IEnumerable<ImageSummary>>> ListAsync(CancellationToken cancellationToken);
-    Task<Result<ImageInspect>> InspectAsync(string imageId, CancellationToken cancellationToken);
+    Task<Result<ImageInspectResult>> InspectAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<DeleteImageResult>> DeleteAsync(DeleteImageCommand command, CancellationToken cancellationToken);
+    Task<Result<IEnumerable<HistoryResponseItem>>> HistoryAsync(string imageId, CancellationToken cancellationToken);
 
     IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, CancellationToken cancellationToken);
 }
@@ -85,20 +87,47 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         }
     }
 
-    public async Task<Result<ImageInspect>> InspectAsync(string imageId, CancellationToken cancellationToken)
+    public async Task<Result<ImageInspectResult>> InspectAsync(string imageId, CancellationToken cancellationToken)
     {
         try
         {
-            var response = await dockerClient.ImageInspect(imageId, null, cancellationToken: cancellationToken);
-            return response;
+            var filters = new Dictionary<string, IDictionary<string, bool>>
+            {
+                ["ancestor"] = new Dictionary<string, bool>
+                {
+                    [imageId] = true
+                }
+            };
+            
+            var inspectTask = dockerClient.ImageInspect(imageId, null, cancellationToken: cancellationToken);
+            var historyTask = dockerClient.ImageHistory(imageId, null, cancellationToken: cancellationToken);
+            var containerTask = dockerClient.ContainerList(all: true, limit: null, size: null, filters: JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringIDictionaryStringBoolean), cancellationToken: cancellationToken);
+            
+            var inspect = await inspectTask;
+            var history = await historyTask;
+            var containers = await containerTask;
+
+            return new ImageInspectResult(
+                Id: inspect.Id,
+                Size: inspect.Size ?? 0,
+                Created: inspect.Created,
+                Env: inspect.Config?.Env ?? Array.Empty<string>(),
+                Cmd: inspect.Config?.Cmd ?? Array.Empty<string>(),
+                RepoTags: inspect.RepoTags ?? Array.Empty<string>(),
+                Containers: containers.ToDictionary(s => s.Id, s => s.Names.ElementAt(0)),
+                Volumes: inspect.Config?.Volumes?.Keys.ToList() ?? [],
+                ExposedPorts: inspect.Config?.ExposedPorts?.Keys.ToList() ?? [],
+                Layers: history ?? [],
+                Labels: inspect.Config?.Labels ?? new Dictionary<string, string>()
+                );
         }
         catch (ApiException ex)
         {
-            return ex.ToError<ImageInspect>();
+            return ex.ToError<ImageInspectResult>();
         }
         catch (Exception ex)
         {
-            return Result.Failure<ImageInspect>(ex.Message);
+            return Result.Failure<ImageInspectResult>(ex.Message);
         }
     }
 
@@ -108,6 +137,23 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         await foreach (var message in streamUtilService.MonitorStreamForMessagesAsync<JSONMessage>(stream, PullImageJsonContext.Default.JSONMessage, cancellationToken))
         {
             yield return message;
+        }
+    }
+
+    public async Task<Result<IEnumerable<HistoryResponseItem>>> HistoryAsync(string imageId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await dockerClient.ImageHistory(imageId, null, cancellationToken: cancellationToken);
+            return Result.Success<IEnumerable<HistoryResponseItem>>(response);
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<IEnumerable<HistoryResponseItem>>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<IEnumerable<HistoryResponseItem>>(ex.Message);
         }
     }
 }
