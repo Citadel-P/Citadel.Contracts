@@ -8,7 +8,7 @@ public sealed class ContainerResult (
     long? created = null,
     string? status = null,
     string? imageID = null,
-    IEnumerable<Port>? ports = null,
+    IDictionary<string, IReadOnlyList<PortBinding>>? ports = null,
     ContainerSummaryState? state = null,
     ContainerStatResult? containerStat = null)
 {
@@ -21,7 +21,7 @@ public sealed class ContainerResult (
     public long? Created { get; private set; } = created;
     public string? Status { get; private set; } = status;
     public string? ImageID { get; private set; } = imageID;
-    public IEnumerable<Port>? Ports { get; private set; } = ports ?? [];
+    public IDictionary<string, IReadOnlyList<PortBinding>>? Ports { get; private set; } = ports;
     public ContainerSummaryState? State { get; private set; } = state;
     public ContainerStatResult? ContainerStat { get; private set; } = containerStat;
 
@@ -33,7 +33,7 @@ public sealed class ContainerResult (
         long? created = null,
         string? status = null,
         string? imageID = null,
-        IEnumerable<Port>? ports = null,
+        IDictionary<string, IReadOnlyList<PortBinding>>? ports = null,
         ContainerSummaryState? state = null,
         ContainerStatResult? containerStat = null)
     {
@@ -44,7 +44,7 @@ public sealed class ContainerResult (
         Created = created;
         Status = status;
         ImageID = imageID;
-        Ports = ports ?? [];
+        Ports = ports;
         State = state;
         ContainerStat = containerStat;
     }

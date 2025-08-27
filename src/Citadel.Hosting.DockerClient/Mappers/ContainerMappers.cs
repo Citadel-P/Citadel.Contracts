@@ -15,7 +15,7 @@ internal static class ContainerMappers
             id: container.Id,
             image: container.Image,
             state: container.State,
-            ports: container.Ports,
+            ports: container.Ports?.Map(),
             status: container.Status,
             created: container.Created,
             imageID: container.ImageID,
@@ -30,12 +30,40 @@ internal static class ContainerMappers
             id: id ?? container.Id,
             image: container.Image,
             state: container.State,
-            ports: container.Ports,
+            ports: container.Ports?.Map(),
             status: container.Status,
             created: container.Created,
             imageID: container.ImageID,
             name: container.Names?.ElementAt(0) ?? "N/A",
             stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null);
+    }
+
+    private static Dictionary<string, IReadOnlyList<PortBinding>> Map(this ICollection<Port> ports)
+    {
+        var result = new Dictionary<string, IReadOnlyList<PortBinding>>(ports.Count, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var port in ports)
+        {
+            if (port.PublicPort is null || port.IP is null)
+                continue;
+
+            var key = port.PrivatePort.ToString() + "/" + port.Type;
+
+            if (!result.TryGetValue(key, out var list))
+            {
+                var newList = new List<PortBinding>(1);
+                result[key] = newList;
+                list = newList;
+            }
+
+            ((List<PortBinding>)list).Add(new PortBinding
+            {
+                HostIp = port.IP,
+                HostPort = port.PublicPort.Value.ToString()
+            });
+        }
+
+        return result;
     }
 
     public static Dictionary<string, EndpointSettings> Map(this Dictionary<string, ServiceNetworkConfig> pairs)
