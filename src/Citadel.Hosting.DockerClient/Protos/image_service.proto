@@ -7,6 +7,8 @@ service ImageService {
 	rpc List (ListImagesRequest) returns (ListImageResponse);
 	rpc Delete (DeleteImageRequest) returns (DeleteImageResponse);
 	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
+	rpc History (HistoryImageRequest) returns(HistoryImageResponse);
+	rpc GetRunImageInfoAsync (GetRunImageInfoRequest) returns (GetRunImageInfoResponse);
 
 	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
 }
@@ -16,6 +18,27 @@ message ListImagesRequest {
 
 message ListImageResponse {
 	repeated ImageReply images = 1;
+}
+message HistoryImageRequest {
+	string id = 1;
+}
+message HistoryImageResponse {
+	repeated HistoryImageItemResponse items = 1;
+}
+message HistoryImageItemResponse {
+	string id = 1;
+	int64 created = 2;
+	string createdBy= 3;
+	int64 size= 4;
+	string comment= 5;
+}
+message GetRunImageInfoRequest {
+	string id = 1;
+}
+message GetRunImageInfoResponse {
+	repeated string volumes = 1;
+    repeated string networks = 2;
+    repeated string exposedPorts = 3;
 }
 
 message ImageReply {

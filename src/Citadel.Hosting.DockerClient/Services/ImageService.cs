@@ -18,6 +18,7 @@ public interface IImageService
     Task<Result<ImageInspectResult>> InspectAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<DeleteImageResult>> DeleteAsync(DeleteImageCommand command, CancellationToken cancellationToken);
     Task<Result<IEnumerable<HistoryResponseItem>>> HistoryAsync(string imageId, CancellationToken cancellationToken);
+    Task<Result<RunImageInfoResult>> GetRunInfoAsync(string imageId, CancellationToken cancellationToken);
 
     IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, CancellationToken cancellationToken);
 }
@@ -154,6 +155,36 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         catch (Exception ex)
         {
             return Result.Failure<IEnumerable<HistoryResponseItem>>(ex.Message);
+        }
+    }
+
+    public async Task<Result<RunImageInfoResult>> GetRunInfoAsync(string imageId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var inspectTask = dockerClient.ImageInspect(imageId, null, cancellationToken);
+            var networksTask = dockerClient.NetworkList(null, cancellationToken);
+            var volumesTask = dockerClient.VolumeList(null, cancellationToken);
+
+            var inspect = await inspectTask;
+            var networks = await networksTask;
+            var volumes = await volumesTask;
+
+            List<string> exposedPortList = [.. inspect.Config.ExposedPorts.Select(s => s.Key)];
+            List<string> networkNameList = [.. networks.Select(s => s.Name)];
+            List<string> volumeNameList = [.. volumes.Volumes.Select(s => s.Name)];
+            return new RunImageInfoResult(
+                Volumes: volumeNameList,
+                Networks: networkNameList,
+                ExposedPorts: exposedPortList);
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<RunImageInfoResult>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<RunImageInfoResult>(ex.Message);
         }
     }
 }
