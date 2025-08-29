@@ -7,8 +7,16 @@ public sealed record ImageInspectResult(
     ICollection<string> Env,
     ICollection<string> Cmd,
     ICollection<string> RepoTags,
-    IDictionary<string, string> Containers,
+    IEnumerable<ContainerImage> Containers,
     ICollection<string> Volumes,
     ICollection<string> ExposedPorts,
     ICollection<HistoryResponseItem> Layers,
     IDictionary<string, string> Labels);
+
+public sealed record ContainerImage(
+    string Id, 
+    string Name, 
+    ContainerSummaryState State, 
+    IEnumerable<string> Volumes, 
+    IEnumerable<string> Networks,
+    Dictionary<string, IReadOnlyList<PortBinding>> Ports);

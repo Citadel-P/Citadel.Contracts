@@ -108,6 +108,19 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
             var history = await historyTask;
             var containers = await containerTask;
 
+            List<ContainerImage> containerList = new(containers.Count);
+            foreach (var container in containers)
+            {
+                containerList.Add(new ContainerImage(
+                    Id: container.Id,
+                    Name: container.Names?.ElementAt(0) ?? "",
+                    State: container.State ?? ContainerSummaryState.Exited,
+                    Volumes: [.. container.Mounts.Select(s => s.Name).Where(s => s != null)],
+                    Networks: [.. container.NetworkSettings.Networks.Keys],
+                    Ports: container.Ports?.Map() ?? []
+                    ));
+            }
+
             return new ImageInspectResult(
                 Id: inspect.Id,
                 Size: inspect.Size ?? 0,
@@ -115,7 +128,7 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
                 Env: inspect.Config?.Env ?? Array.Empty<string>(),
                 Cmd: inspect.Config?.Cmd ?? Array.Empty<string>(),
                 RepoTags: inspect.RepoTags ?? Array.Empty<string>(),
-                Containers: containers.ToDictionary(s => s.Id, s => s.Names.ElementAt(0)),
+                Containers: containerList,
                 Volumes: inspect.Config?.Volumes?.Keys.ToList() ?? [],
                 ExposedPorts: inspect.Config?.ExposedPorts?.Keys.ToList() ?? [],
                 Layers: history ?? [],

@@ -38,7 +38,7 @@ internal static class ContainerMappers
             stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null);
     }
 
-    private static Dictionary<string, IReadOnlyList<PortBinding>> Map(this ICollection<Port> ports)
+    public static Dictionary<string, IReadOnlyList<PortBinding>> Map(this ICollection<Port> ports)
     {
         var result = new Dictionary<string, IReadOnlyList<PortBinding>>(ports.Count, StringComparer.OrdinalIgnoreCase);
 
