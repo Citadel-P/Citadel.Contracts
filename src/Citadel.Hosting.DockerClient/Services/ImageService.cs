@@ -116,7 +116,7 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
                     Name: container.Names?.ElementAt(0) ?? "",
                     State: container.State ?? ContainerSummaryState.Exited,
                     Volumes: [.. container.Mounts.Select(s => s.Name).Where(s => s != null)],
-                    Networks: [.. container.NetworkSettings.Networks.Keys],
+                    Networks: container.NetworkSettings.Networks.ToDictionary(n => n.Key, n => string.IsNullOrEmpty(n.Value.NetworkID) ? n.Key : n.Value.NetworkID),
                     Ports: container.Ports?.Map() ?? []
                     ));
             }

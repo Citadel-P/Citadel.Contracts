@@ -124,7 +124,7 @@ message ContainerImageResult {
     string name = 2;
     citadel.agent.common.v1.ContainerStateType state = 3;
     repeated string volumes= 4;
-    repeated string networks= 5;
+    map<string, string> networks= 5;
     map<string, citadel.agent.common.v1.HostPortBindingList> ports= 6;
 }
 

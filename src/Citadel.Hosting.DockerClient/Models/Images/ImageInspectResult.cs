@@ -16,7 +16,7 @@ public sealed record ImageInspectResult(
 public sealed record ContainerImage(
     string Id, 
     string Name, 
-    ContainerSummaryState State, 
+    ContainerSummaryState State,
     IEnumerable<string> Volumes, 
-    IEnumerable<string> Networks,
+    Dictionary<string, string> Networks,
     Dictionary<string, IReadOnlyList<PortBinding>> Ports);
