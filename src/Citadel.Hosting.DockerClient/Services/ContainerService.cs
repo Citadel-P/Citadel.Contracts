@@ -307,7 +307,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             since: 0,
             until: 0,
             timestamps: true,
-            tail: "50",
+            tail: "100",
             cancellationToken: cancellationToken);
 
         await foreach (var snapshot in streamUtilService.MonitorStreamForBytesAsync(streamTask, cancellationToken))
