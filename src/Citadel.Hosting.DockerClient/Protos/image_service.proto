@@ -57,10 +57,10 @@ message ImageReply {
 
 message PullImageRequest {
 	string fromImage = 1;
-	string fromSrc = 2;
-	string repo = 3;
+	google.protobuf.StringValue fromSrc = 2;
+	google.protobuf.StringValue repo = 3;
 	google.protobuf.StringValue tag = 4;
-	string auth = 5;
+	google.protobuf.StringValue auth = 5;
 	repeated string changes = 6;
 }
 
