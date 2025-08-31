@@ -30,7 +30,7 @@ public static class Helpers
         return jwtKey;
     }
 
-    public static PublicKey GetOrCreatePublicKey()
+    public static string GetOrCreatePublicKey()
     {
         var dir = Path.GetDirectoryName(Constants.PublicKeyFile)!;
         Directory.CreateDirectory(dir);
@@ -40,7 +40,7 @@ public static class Helpers
             GenerateKeys();
         }
         var publicBytes = File.ReadAllBytes(Constants.PublicKeyFile);
-        return PublicKey.Import(SignatureAlgorithm.Ed25519, publicBytes, KeyBlobFormat.RawPublicKey);
+        return Convert.ToBase64String(publicBytes);
     }
 
     public static Key GetOrCreatePrivateKey()
