@@ -15,8 +15,14 @@ public static class Constants
     
     public const string LocalDockerHostUrl = "http://localhost.docker";
     public const string JwtFilePath = "./data/jwtsecret";
+
+    public const string PrivateKeyFile = "./data/keys/id_ed25519";
+    public const string PublicKeyFile = "./data/keys/id_ed25519.pub";
+    public const string NonceHeaderKey = "x-nonce-bin";
+    public const string SignatureHeaderKey = "x-signature-bin";
+
+
     public const string DbFilePath = "./data/citadel.db";
-    public const string LogPath = "./data/logs";
     public const string DefaultImagesDefinitionsPath = "./data/default.docker.images.json";
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";

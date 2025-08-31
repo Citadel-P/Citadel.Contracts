@@ -1,4 +1,5 @@
 ﻿using System.Security.Cryptography;
+using NSec.Cryptography;
 
 namespace Hosting.Common;
 
@@ -27,6 +28,54 @@ public static class Helpers
         }
 
         return jwtKey;
+    }
+
+    public static PublicKey GetOrCreatePublicKey()
+    {
+        var dir = Path.GetDirectoryName(Constants.PublicKeyFile)!;
+        Directory.CreateDirectory(dir);
+
+        if (!File.Exists(Constants.PublicKeyFile))
+        {
+            GenerateKeys();
+        }
+        var publicBytes = File.ReadAllBytes(Constants.PublicKeyFile);
+        return PublicKey.Import(SignatureAlgorithm.Ed25519, publicBytes, KeyBlobFormat.RawPublicKey);
+    }
+
+    public static Key GetOrCreatePrivateKey()
+    {
+        var dir = Path.GetDirectoryName(Constants.PrivateKeyFile)!;
+        Directory.CreateDirectory(dir);
+
+        if (!File.Exists(Constants.PrivateKeyFile))
+        {
+            GenerateKeys();
+        }
+
+        var privateBytes = File.ReadAllBytes(Constants.PrivateKeyFile);
+        return Key.Import(SignatureAlgorithm.Ed25519, privateBytes, KeyBlobFormat.RawPrivateKey);
+    }
+
+    private static void GenerateKeys()
+    {
+        var algo = SignatureAlgorithm.Ed25519;
+        var creationParams = new KeyCreationParameters
+        {
+            ExportPolicy = KeyExportPolicies.AllowPlaintextExport
+        };
+
+        using var key = new Key(algo, creationParams);
+
+        // Export private key
+        var privateBytes = key.Export(KeyBlobFormat.RawPrivateKey);
+        File.WriteAllBytes(Constants.PrivateKeyFile, privateBytes);
+
+        // Export public key 
+        var publicBytes = key.Export(KeyBlobFormat.RawPublicKey);
+        File.WriteAllBytes(Constants.PublicKeyFile, publicBytes);
+
+        Console.WriteLine($"🔒 Keys generated:\n- Private: {Constants.PrivateKeyFile}\n- Public: {Constants.PublicKeyFile}");
     }
 
     private static string CreateRandomKey()
