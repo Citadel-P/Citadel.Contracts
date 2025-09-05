@@ -57,6 +57,16 @@ public static class Helpers
         return Key.Import(SignatureAlgorithm.Ed25519, privateBytes, KeyBlobFormat.RawPrivateKey);
     }
 
+    public static PublicKey LoadHubPublicKeyFromEnv(string envVarName = "HUB_PUBLIC_KEY")
+    {
+        var base64 = Environment.GetEnvironmentVariable(envVarName);
+        if (string.IsNullOrWhiteSpace(base64))
+            throw new InvalidOperationException($"Environment variable '{envVarName}' not set");
+
+        var bytes = Convert.FromBase64String(base64);
+        return PublicKey.Import(SignatureAlgorithm.Ed25519, bytes, KeyBlobFormat.RawPublicKey);
+    }
+
     private static void GenerateKeys()
     {
         var algo = SignatureAlgorithm.Ed25519;
