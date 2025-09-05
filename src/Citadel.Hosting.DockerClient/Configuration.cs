@@ -1,13 +1,9 @@
 ﻿using System.Net;
-using Hosting.Common.ObjectPoolManager.Policies;
 using Hosting.DockerClient.Compose.Planner;
 using Hosting.DockerClient.Factories;
-using Hosting.DockerClient.Models.Containers;
-using Hosting.DockerClient.Models.Platforms;
 using Hosting.DockerClient.Serializer;
 using Hosting.DockerClient.Services;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.ObjectPool;
 using Polly;
 using Polly.Extensions.Http;
 using Polly.Retry;
@@ -41,11 +37,7 @@ public static class Configuration
             .AddSingleton<IPlatformService, PlatformService>()
             .AddSingleton<IContainerService, ContainerService>()
             .AddSingleton<IMonitorEventsService, MonitorEventsService>()
-            .AddSingleton<IDeploymentPlanner, DeploymentPlanner>()
-            .AddSingleton<IPooledObjectPolicy<ContainerResult>, ObjectPoolPolicy<ContainerResult>>()
-            .AddSingleton<IPooledObjectPolicy<PlatformStatResult>, ObjectPoolPolicy<PlatformStatResult>>()
-            .AddSingleton<IPooledObjectPolicy<Dictionary<string, List<string>>>, DictionaryPooledPolicy<string, List<string>>>()
-            .AddSingleton<IPooledObjectPolicy<Dictionary<string, ContainerStatResult>>, DictionaryPooledPolicy<string, ContainerStatResult>>();
+            .AddSingleton<IDeploymentPlanner, DeploymentPlanner>();
 
         return services;
     }

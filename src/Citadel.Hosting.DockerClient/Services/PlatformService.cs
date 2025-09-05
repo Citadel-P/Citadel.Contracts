@@ -1,7 +1,5 @@
 ﻿using System.Runtime.CompilerServices;
-using System.Threading.Channels;
 using Hosting.Common.ErrorTypes;
-using Hosting.Common.ObjectPoolManager;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Platforms;
@@ -18,7 +16,7 @@ public interface IPlatformService
     IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
-internal class PlatformService(IDockerClient dockerClient, IContainerService containerService, IObjectPoolManager objectPoolManager) : IPlatformService
+internal class PlatformService(IDockerClient dockerClient, IContainerService containerService) : IPlatformService
 {
     public async Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken)
     {
@@ -42,7 +40,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             var volumesTsk = dockerClient.VolumeList(null, cancellationToken);
             var statsTsk = GetSystemStats(sysInfo.MemTotal ?? 0, cancellationToken);
 
-            using var stats = await statsTsk;
+            var stats = await statsTsk;
             var networks = await networksTsk;
             var volumes = await volumesTsk;
 
@@ -53,14 +51,14 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
                 VolumeCount = Convert.ToInt16(volumes.Volumes.Count),
                 CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 PlatformStatistics = new PlatformStatResult(
-                    memoryUsage: stats.Value.MemoryUsage,
-                    cuUsage: stats.Value.CpuUsage,
-                    rxBytes: stats.Value.RxBytes,
-                    txBytes: stats.Value.TxBytes,
-                    containerCount: stats.Value.ContainerCount,
-                    containersRunning: stats.Value.ContainersRunning,
-                    containersPaused: stats.Value.ContainersPaused,
-                    containersStopped: stats.Value.ContainersStopped
+                    MemoryUsage: stats.MemoryUsage,
+                    CpuUsage: stats.CpuUsage,
+                    RxBytes: stats.RxBytes,
+                    TxBytes: stats.TxBytes,
+                    ContainerCount: stats.ContainerCount,
+                    ContainersRunning: stats.ContainersRunning,
+                    ContainersPaused: stats.ContainersPaused,
+                    ContainersStopped: stats.ContainersStopped
                     )
             };
             
@@ -76,15 +74,21 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         }
     }
 
-    private async Task<PooledHandle<PlatformStatResult>> GetSystemStats(long memTotal, CancellationToken cancellationToken)
+    private async Task<PlatformStatResult> GetSystemStats(long memTotal, CancellationToken cancellationToken)
     {
-        var containers = await dockerClient.ContainerList(all: true, null, null, null, cancellationToken);
+        var containers = await dockerClient.ContainerList(
+            all: true,
+            limit: null,
+            size: null,
+            filters: null,
+            cancellationToken);
 
         int runningCount = 0, pausedCount = 0, stoppedCount = 0;
 
-        var pooledTotalStats = objectPoolManager.GetPooled<PlatformStatResult>();
-        var totalStats = pooledTotalStats.Value;
-        totalStats.Reset();
+        long totalMemUsage = 0;
+        long totalCpuUsage = 0;
+        long totalRxBytes = 0;
+        long totalTxBytes = 0;
 
         await Parallel.ForEachAsync(containers, new ParallelOptions
         {
@@ -109,31 +113,30 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             if (container.State != ContainerSummaryState.Running)
                 return;
 
-            var containerStat = await containerService.GetStats(container.Id, ct).ConfigureAwait(false);
+            var stats = await containerService.GetStats(container.Id, ct).ConfigureAwait(false);
+            if (stats is null)
+                return;
 
-            if (containerStat != null)
-            {
-                double memUsage = memTotal > 0 ? (containerStat.MemoryActive / memTotal) * 100.0 : 0;
+            var memUsagePercent = memTotal > 0
+                ? (stats.Value.MemoryActive / (double)memTotal) * 100.0
+                : 0;
 
-                // Aggregate directly into totalStats without intermediate pooled object
-                lock (totalStats)
-                {
-                    totalStats.ReInitialize(
-                        memoryUsage: totalStats.MemoryUsage + memUsage,
-                        cpuUsage: totalStats.CpuUsage + containerStat.CpuUsage,
-                        rxBytes: totalStats.RxBytes + containerStat.RxBytes,
-                        txBytes: totalStats.TxBytes + containerStat.TxBytes);
-                }
-            }
+            Interlocked.Add(ref totalRxBytes, stats.Value.RxBytes);
+            Interlocked.Add(ref totalTxBytes, stats.Value.TxBytes);
+            Interlocked.Add(ref totalMemUsage, (long)memUsagePercent);
+            Interlocked.Add(ref totalCpuUsage, stats.Value.CpuUsage);
         });
 
-        totalStats.UpdateContainersInfo(
-            containerCount: containers.Count,
-            containersRunning: runningCount,
-            containersPaused: pausedCount,
-            containersStopped: stoppedCount);
-
-        return pooledTotalStats;
+        return new PlatformStatResult(
+            ContainerCount: containers.Count,
+            ContainersRunning: runningCount,
+            ContainersPaused: pausedCount,
+            ContainersStopped: stoppedCount,
+            MemoryUsage: totalMemUsage,
+            CpuUsage: totalCpuUsage,
+            RxBytes: totalRxBytes,
+            TxBytes: totalTxBytes
+        );
     }
 
     public async IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)

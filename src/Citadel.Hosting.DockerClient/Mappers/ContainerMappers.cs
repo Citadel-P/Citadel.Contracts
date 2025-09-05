@@ -12,30 +12,30 @@ internal static class ContainerMappers
     {
         return new ContainerResult
         (
-            id: container.Id,
-            image: container.Image,
-            state: container.State,
-            ports: container.Ports?.Map(),
-            status: container.Status,
-            created: container.Created,
-            imageID: container.ImageID,
-            name: container.Names?.ElementAt(0) ?? "N/A",
-            stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null
+            Id: container.Id,
+            Image: container.Image,
+            State: container.State,
+            Ports: container.Ports?.Map(),
+            Status: container.Status,
+            Created: container.Created,
+            ImageID: container.ImageID,
+            Name: container.Names?.ElementAt(0) ?? "N/A",
+            Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null
         );
     }
 
-    public static void Map(this ContainerSummary container, ContainerResult destination, string? id = null)
+    internal static ContainerResult Map(this ContainerSummary container, string? id = null)
     {
-        destination.ReInitialize(
-            id: id ?? container.Id,
-            image: container.Image,
-            state: container.State,
-            ports: container.Ports?.Map(),
-            status: container.Status,
-            created: container.Created,
-            imageID: container.ImageID,
-            name: container.Names?.ElementAt(0) ?? "N/A",
-            stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null);
+        return new (
+            Id: id ?? container.Id,
+            Image: container.Image,
+            State: container.State,
+            Ports: container.Ports?.Map(),
+            Status: container.Status,
+            Created: container.Created,
+            ImageID: container.ImageID,
+            Name: container.Names?.ElementAt(0) ?? "N/A",
+            Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null);
     }
 
     public static Dictionary<string, IReadOnlyList<PortBinding>> Map(this ICollection<Port> ports)

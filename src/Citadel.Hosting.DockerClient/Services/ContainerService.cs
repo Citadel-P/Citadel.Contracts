@@ -1,16 +1,15 @@
 ﻿using System.Buffers;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
-using Google.Type;
 using Hosting.Common.ErrorTypes;
-using Hosting.Common.ObjectPoolManager;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Containers;
 using Hosting.DockerClient.Serializer;
 using LightResults;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.ObjectPool;
 using Refit;
 
 namespace Hosting.DockerClient.Services;
@@ -25,11 +24,11 @@ public interface IContainerService
     Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default);
 
     IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
-    IAsyncEnumerable<PooledHandle<ContainerResult>> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
-    IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> StreamContainersStatsAsync(int intervalMs, CancellationToken cancellationToken);
+    IAsyncEnumerable<ContainerResult> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
+    IAsyncEnumerable<Dictionary<string, ContainerStatResult>> StreamContainersStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
-internal class ContainerService(IDockerClient dockerClient, IStreamService streamUtilService, ICacheService cacheService, IObjectPoolManager objectPoolManager, ILogger<ContainerService> logger) : IContainerService
+internal class ContainerService(IDockerClient dockerClient, IStreamService streamUtilService, ICacheService cacheService, ILogger<ContainerService> logger) : IContainerService
 {
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(10);
 
@@ -37,53 +36,69 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
     {
         try
         {
-            var stat = await cacheService.GetOrCreateContainerStats(
+            return await cacheService.GetOrCreateContainerStats(
                 containerId,
                 async ct =>
                 {
                     var response = await dockerClient.ContainerStats(containerId, false, false, ct).ConfigureAwait(false);
 
-                    var memoryCache = response.MemoryStats.Stats?.TryGetValue("cache", out var cacheObj) == true && cacheObj is ulong cacheVal ? cacheVal: 0UL;
-                    var memoryActive = response.MemoryStats.Stats?.TryGetValue("rss", out var rssObj) == true && rssObj is ulong rssVal ? rssVal: 0UL;
-                    var memoryLimit = response.MemoryStats.Limit ?? 0d;
+                    var memoryActive = GetMemoryValue(response, "rss");
+                    var memoryCache = GetMemoryValue(response, "cache");
+                    var memoryLimit = response.MemoryStats.Limit ?? 0UL;
 
-                    var cpuDelta = (response.CpuStats.CpuUsage.TotalUsage - response.PrecpuStats.CpuUsage.TotalUsage) ?? 0d;
-                    var systemCpuDelta = (response.CpuStats.SystemCpuUsage - response.PrecpuStats.SystemCpuUsage) ?? 0d;
-                    var numberCpus = response.CpuStats.OnlineCpus ?? response.CpuStats.CpuUsage.PercpuUsage?.Count ?? 1;
-                    var cpuUsage = systemCpuDelta > 0
-                        ? Math.Round((cpuDelta / systemCpuDelta) * numberCpus * 100.0, 2)
-                        : 0;
+                    var cpuUsage = CalculateCpuUsage(response);
 
-                    long rxBytes = 0, txBytes = 0;
-                    if (response.Networks != null)
-                    {
-                        foreach (var network in response.Networks.Values)
-                        {
-                            rxBytes += network.RxBytes;
-                            txBytes += network.TxBytes;
-                        }
-                    }
+                    var (rxBytes, txBytes) = AggregateNetworkStats(response);
 
-                    return new ContainerStatResult
-                    (
-                        memoryActive: IsValidNumber(memoryActive) ? memoryActive : 0,
-                        memoryCache: IsValidNumber(memoryCache) ? memoryCache : 0,
-                        memoryLimit: IsValidNumber(memoryLimit) ? memoryLimit : 0,
-                        cpuUsage: IsValidNumber(cpuUsage) ? cpuUsage : 0,
-                        rxBytes: IsValidNumber(rxBytes) ? rxBytes : 0,
-                        txBytes: IsValidNumber(txBytes) ? txBytes : 0
+                    return new ContainerStatResult(
+                        MemoryActive: SafeCast(memoryActive),
+                        MemoryCache: SafeCast(memoryCache),
+                        MemoryLimit: SafeCast(memoryLimit),
+                        CpuUsage: SafeCast(cpuUsage),
+                        RxBytes: SafeCast(rxBytes),
+                        TxBytes: SafeCast(txBytes)
                     );
                 },
                 CacheDuration,
                 cancellationToken);
-
-            return stat;
         }
         catch (ApiException ex)
         {
             logger.LogError(ex, "Failed to get stats for container {ContainerId}", containerId);
             return null;
         }
+    }
+
+    private static ulong GetMemoryValue(ContainerStatsResponse response, string key) =>
+        response.MemoryStats.Stats?.TryGetValue(key, out var value) == true && value is ulong v ? v : 0UL;
+
+    private static double CalculateCpuUsage(ContainerStatsResponse response)
+    {
+        var cpuDelta = (response.CpuStats.CpuUsage.TotalUsage - response.PrecpuStats.CpuUsage.TotalUsage) ?? 0UL;
+        var systemCpuDelta = (response.CpuStats.SystemCpuUsage - response.PrecpuStats.SystemCpuUsage) ?? 0UL;
+        var numberCpus = response.CpuStats.OnlineCpus
+                             ?? response.CpuStats.CpuUsage.PercpuUsage?.Count
+                             ?? 1;
+
+        return systemCpuDelta > 0
+            ? Math.Round((double)cpuDelta / systemCpuDelta * numberCpus * 100.0, 2)
+            : 0.0;
+    }
+
+    private static (long RxBytes, long TxBytes) AggregateNetworkStats(ContainerStatsResponse response)
+    {
+        long rx = 0, tx = 0;
+
+        if (response.Networks is not null)
+        {
+            foreach (var network in response.Networks.Values)
+            {
+                rx += network.RxBytes;
+                tx += network.TxBytes;
+            }
+        }
+
+        return (rx, tx);
     }
 
     public async Task<Result<ContainerInspectResponse>> InspectAsync(string containerId, CancellationToken cancellationToken)
@@ -125,37 +140,42 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             return ex.ToError<IReadOnlyDictionary<string, ContainerResult>>();
         }
 
-        var result = new Dictionary<string, ContainerResult>(containerList.Count);
-        var runningContainers = new List<ContainerResult>();
+        var result = new ConcurrentDictionary<string, ContainerResult>(concurrencyLevel: 4, capacity: containerList.Count);
+
+        // This list will hold only the tasks for fetching stats, not the container objects.
+        var statsTasks = new List<Task>(containerList.Count);
 
         foreach (var summary in containerList)
         {
             var containerResult = summary.Map();
-            result.Add(containerResult.Id, containerResult);
+            result.TryAdd(containerResult.Id, containerResult);
+
             if (containerResult.State == ContainerSummaryState.Running)
             {
-                runningContainers.Add(containerResult);
+                statsTasks.Add(FetchAndApplyStatsAsync(containerResult.Id, result, cancellationToken));
             }
         }
 
-        var parallelOptions = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = 4,
-            CancellationToken = cancellationToken
-        };
-
-        await Parallel.ForEachAsync(runningContainers, parallelOptions, async (container, token) =>
-        {
-            var containerStat = await GetStats(container.Id, token);
-            if (containerStat != null)
-            {
-                container.AppendStats(containerStat);
-            }
-        });
+        // Await all the stat-fetching tasks to complete.
+        await Task.WhenAll(statsTasks).ConfigureAwait(false);
 
         return result;
     }
-    
+
+    private async Task FetchAndApplyStatsAsync(string containerId, ConcurrentDictionary<string, ContainerResult> containers, CancellationToken cancellationToken)
+    {
+        var containerStat = await GetStats(containerId, cancellationToken).ConfigureAwait(false);
+        if (containerStat is null)
+        {
+            return;
+        }
+
+        if (containers.TryGetValue(containerId, out var existingContainer))
+        {
+            containers[containerId] = existingContainer with { ContainerStat = containerStat };
+        }
+    }
+
     public async Task<Result<string>> CreateAsync(CreateContainersCommand command, CancellationToken cancellationToken)
     {
         try
@@ -247,48 +267,59 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
-    public async IAsyncEnumerable<PooledHandle<ContainerResult>> StreamContainerStatsAsync(string containerId, int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<ContainerResult> StreamContainerStatsAsync(string containerId, int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var filters = objectPoolManager.Get<Dictionary<string, List<string>>>();
-
-        try
+        var filters = new Dictionary<string, List<string>>
         {
-            while (!cancellationToken.IsCancellationRequested)
+            ["id"] = [containerId]
+        };
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var container = await TryGetContainerAsync(containerId, filters, cancellationToken);
+            if (container is not null)
             {
-                var pooledContainer = objectPoolManager.GetPooled<ContainerResult>();
-                var container = pooledContainer.Value;
+                var stats = await GetStats(containerId, cancellationToken);
+                if (stats is not null)
+                    container = container with { ContainerStat = stats };
 
-                filters.Clear();
-                filters["id"] = [containerId];
+                yield return container;
+            }
 
-                try
-                {
-                    var containerList = await dockerClient.ContainerList(true, limit: null, size: null,
-                        JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
-                    if (containerList is List<ContainerSummary> list && list.Count > 0)
-                    {
-                        ContainerMappers.Map(list[0], container, containerId);
-                        var containerStat = await GetStats(containerId, cancellationToken);
-                        if (containerStat != null)
-                            container.AppendStats(containerStat);
-                    }
-                }
-                catch (ApiException)
-                {
-                    yield break;
-                }
-
-                yield return pooledContainer;
+            try
+            {
                 await Task.Delay(intervalMs, cancellationToken);
             }
-        }
-        finally
-        {
-            objectPoolManager.Return(filters);
+            catch (TaskCanceledException)
+            {
+                yield break;
+            }
         }
     }
 
-    public async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> StreamContainersStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async Task<ContainerResult?> TryGetContainerAsync(string containerId, Dictionary<string, List<string>> filters, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var containerList = await dockerClient.ContainerList(
+                all: true,
+                limit: null,
+                size: null,
+                filters: JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString),
+                cancellationToken: cancellationToken);
+
+            if (containerList is List<ContainerSummary> list && list.Count > 0)
+                return ContainerMappers.Map(list[0], containerId);
+        }
+        catch (ApiException)
+        {
+            // swallow and stop streaming
+        }
+
+        return null;
+    }
+
+    public async IAsyncEnumerable<Dictionary<string, ContainerStatResult>> StreamContainersStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await foreach (var snapshot in GetCurrentStatsSnapshotsAsync(cancellationToken))
         {
@@ -317,64 +348,68 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
-    private async IAsyncEnumerable<PooledHandle<Dictionary<string, ContainerStatResult>>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<Dictionary<string, ContainerStatResult>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var containerPool = ArrayPool<ContainerSummary>.Shared;
-        var statsResultsPool = ArrayPool<Result<ContainerStatResult>>.Shared;
+        var results = new Dictionary<string, ContainerStatResult>();
+        var concurrentResults = new ConcurrentDictionary<string, ContainerStatResult>();
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var pooled = objectPoolManager.GetPooled<Dictionary<string, ContainerStatResult>>();
-            var dict = pooled.Value;
-            dict.Clear();
+            results.Clear();
+            concurrentResults.Clear();
 
-            var containerList = await dockerClient.ContainerList(false, null, null, null, cancellationToken);
-            var containers = containerPool.Rent(containerList.Count);
-            var containerCount = 0;
+            var containers = await dockerClient.ContainerList(
+                all: false,
+                limit: null,
+                size: null,
+                filters: null,
+                cancellationToken);
 
-            foreach (var container in containerList)
+            var runningContainers = containers.Count == 0
+                ? []
+                : containers.Where(c => c.State == ContainerSummaryState.Running);
+
+            if (!runningContainers.Any())
             {
-                if (container.State == ContainerSummaryState.Running)
-                {
-                    containers[containerCount++] = container;
-                }
-            }
-
-            if (containerCount == 0)
-            {
-                containerPool.Return(containers, clearArray: true);
-                yield return pooled;
+                yield return [];
                 continue;
             }
 
-            var statsResult = statsResultsPool.Rent(containerCount);
-
-            try
-            {
-                await Parallel.ForAsync(0, containerCount, new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
-                    async (i, token) =>
-                    {
-                        var containerStat = await GetStats(containers[i].Id, token);
-                        statsResult[i] = containerStat ?? Result.Failure<ContainerStatResult>(new InternalServerError("Stat missing"));
-                    });
-
-                for (int i = 0; i < containerCount; i++)
+            await Parallel.ForEachAsync(
+                runningContainers,
+                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+                async (container, token) =>
                 {
-                    if (statsResult[i].IsSuccess(out var stat))
+                    try
                     {
-                        dict.Add(containers[i].Id, stat);
+                        var stat = await GetStats(container.Id, token).ConfigureAwait(false);
+                        if (stat is not null)
+                        {
+                            concurrentResults[container.Id] = stat.Value;
+                        }
+                        else
+                        {
+                            logger.LogWarning("Stats missing for container {ContainerId}", container.Id);
+                        }
                     }
-                }
-            }
-            finally
-            {
-                containerPool.Return(containers, clearArray: true);
-                statsResultsPool.Return(statsResult, clearArray: true);
-            }
+                    catch (Exception ex)
+                    {
+                        logger.LogError(ex, "Failed to get stats for container {ContainerId}", container.Id);
+                    }
+                });
 
-            yield return pooled;
+            foreach (var kv in concurrentResults)
+                results[kv.Key] = kv.Value;
+
+            yield return results;
         }
     }
+
+    private static long SafeCast(double value) =>
+    IsValidNumber(value) ? (long)value : 0;
+
+    private static long SafeCast(ulong value) =>
+        IsValidNumber(value) ? (long)value : 0;
 
     private static bool IsValidNumber(double value) =>
        !double.IsNaN(value) && !double.IsInfinity(value);

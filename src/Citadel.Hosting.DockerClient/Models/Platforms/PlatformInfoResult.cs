@@ -24,5 +24,5 @@ public sealed record PlatformStreamResult (
     long ImageCount,
     long CpuCount,
     long MemoryTotal,
-    PlatformStatResult PlatformStatistics
+    PlatformStatResult? PlatformStatistics
     );
