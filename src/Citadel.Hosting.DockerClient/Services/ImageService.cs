@@ -183,9 +183,9 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
             var networks = await networksTask;
             var volumes = await volumesTask;
 
-            List<string> exposedPortList = [.. inspect.Config.ExposedPorts.Select(s => s.Key)];
+            List<string> exposedPortList = [.. inspect.Config.ExposedPorts?.Select(s => s.Key) ?? []];
             List<string> networkNameList = [.. networks.Select(s => s.Name)];
-            List<string> volumeNameList = [.. volumes.Volumes.Select(s => s.Name)];
+            List<string> volumeNameList = [.. volumes.Volumes?.Select(s => s.Name) ?? []];
             return new RunImageInfoResult(
                 Volumes: volumeNameList,
                 Networks: networkNameList,
