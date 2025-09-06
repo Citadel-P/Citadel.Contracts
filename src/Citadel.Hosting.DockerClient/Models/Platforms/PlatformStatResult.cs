@@ -3,8 +3,8 @@
 public record struct PlatformStatResult(
     double MemoryUsage,
     double CpuUsage,
-    long RxBytes,
-    long TxBytes,
+    double RxBytes,
+    double TxBytes,
     int ContainerCount,
     int ContainersRunning,
     int ContainersPaused,

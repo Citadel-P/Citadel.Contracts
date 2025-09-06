@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using NSec.Cryptography;
 
 namespace Hosting.Common;
@@ -28,6 +29,18 @@ public static class Helpers
         }
 
         return jwtKey;
+    }
+    public static void InterlockedAdd(ref double location, double value)
+    {
+        long oldBits, newBits;
+        do
+        {
+            oldBits = BitConverter.DoubleToInt64Bits(location);
+            double oldVal = BitConverter.Int64BitsToDouble(oldBits);
+            double newVal = oldVal + value;
+            newBits = BitConverter.DoubleToInt64Bits(newVal);
+        }
+        while (Interlocked.CompareExchange(ref Unsafe.As<double, long>(ref location), newBits, oldBits) != oldBits);
     }
 
     public static string GetOrCreatePublicKey()

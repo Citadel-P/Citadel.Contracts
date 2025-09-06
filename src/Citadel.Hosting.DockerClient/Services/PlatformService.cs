@@ -1,4 +1,5 @@
 ﻿using System.Runtime.CompilerServices;
+using Hosting.Common;
 using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
@@ -85,10 +86,10 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
 
         int runningCount = 0, pausedCount = 0, stoppedCount = 0;
 
-        long totalMemUsage = 0;
-        long totalCpuUsage = 0;
-        long totalRxBytes = 0;
-        long totalTxBytes = 0;
+        double totalMemUsage = 0;
+        double totalCpuUsage = 0;
+        double totalRxBytes = 0;
+        double totalTxBytes = 0;
 
         await Parallel.ForEachAsync(containers, new ParallelOptions
         {
@@ -121,10 +122,10 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
                 ? (stats.Value.MemoryActive / (double)memTotal) * 100.0
                 : 0;
 
-            Interlocked.Add(ref totalRxBytes, stats.Value.RxBytes);
-            Interlocked.Add(ref totalTxBytes, stats.Value.TxBytes);
-            Interlocked.Add(ref totalMemUsage, (long)memUsagePercent);
-            Interlocked.Add(ref totalCpuUsage, stats.Value.CpuUsage);
+            Helpers.InterlockedAdd(ref totalRxBytes, stats.Value.RxBytes);
+            Helpers.InterlockedAdd(ref totalTxBytes, stats.Value.TxBytes);
+            Helpers.InterlockedAdd(ref totalMemUsage, memUsagePercent);
+            Helpers.InterlockedAdd(ref totalCpuUsage, stats.Value.CpuUsage);
         });
 
         return new PlatformStatResult(

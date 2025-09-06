@@ -1,5 +1,5 @@
-﻿using System.Buffers;
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Hosting.Common.ErrorTypes;
@@ -9,7 +9,6 @@ using Hosting.DockerClient.Models.Containers;
 using Hosting.DockerClient.Serializer;
 using LightResults;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.ObjectPool;
 using Refit;
 
 namespace Hosting.DockerClient.Services;
@@ -79,10 +78,10 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         var numberCpus = response.CpuStats.OnlineCpus
                              ?? response.CpuStats.CpuUsage.PercpuUsage?.Count
                              ?? 1;
-
+        
         return systemCpuDelta > 0
-            ? Math.Round((double)cpuDelta / systemCpuDelta * numberCpus * 100.0, 2)
-            : 0.0;
+            ? Math.Round(((double)cpuDelta / systemCpuDelta) * numberCpus * 100.0, 2)
+            : 0.0;   
     }
 
     private static (long RxBytes, long TxBytes) AggregateNetworkStats(ContainerStatsResponse response)
@@ -405,13 +404,10 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
-    private static long SafeCast(double value) =>
-    IsValidNumber(value) ? (long)value : 0;
+    private static T SafeCast<T>(T value) where T : INumber<T> =>
+        IsValidNumber(value) ? value : T.Zero;
 
-    private static long SafeCast(ulong value) =>
-        IsValidNumber(value) ? (long)value : 0;
-
-    private static bool IsValidNumber(double value) =>
-       !double.IsNaN(value) && !double.IsInfinity(value);
+    private static bool IsValidNumber<T>(T value) where T : INumber<T> =>
+        !T.IsNaN(value) && !T.IsInfinity(value);
 
 }

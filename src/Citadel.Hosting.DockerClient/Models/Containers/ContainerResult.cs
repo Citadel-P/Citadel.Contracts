@@ -13,9 +13,9 @@ public sealed record ContainerResult (
     ContainerStatResult? ContainerStat = null);
 
 public record struct ContainerStatResult (
-    long MemoryLimit, 
-    long MemoryActive, 
-    long MemoryCache, 
-    long CpuUsage, 
-    long RxBytes,
-    long TxBytes);
+    double MemoryLimit,
+    double MemoryActive,
+    double MemoryCache,
+    double CpuUsage,
+    double RxBytes,
+    double TxBytes);
