@@ -30,6 +30,7 @@ public static class Helpers
 
         return jwtKey;
     }
+
     public static void InterlockedAdd(ref double location, double value)
     {
         long oldBits, newBits;
