@@ -117,6 +117,8 @@ message InspectImageResponse {
     map<string, string> labels = 9;
     repeated string exposedPorts= 10;
 	string id = 11;
+	google.protobuf.StringValue os = 12;
+	google.protobuf.StringValue architecture = 13;
 }
 
 message ContainerImageResult {

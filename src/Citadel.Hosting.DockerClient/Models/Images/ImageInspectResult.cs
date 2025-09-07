@@ -3,7 +3,9 @@
 public sealed record ImageInspectResult(
     string Id,
     long Size,
+    string Os,
     string Created,
+    string Architecture,
     ICollection<string> Env,
     ICollection<string> Cmd,
     ICollection<string> RepoTags,

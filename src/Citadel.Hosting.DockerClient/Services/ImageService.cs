@@ -124,6 +124,8 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
             return new ImageInspectResult(
                 Id: inspect.Id,
                 Size: inspect.Size ?? 0,
+                Os : inspect.Os ?? "unknown",
+                Architecture: inspect.Architecture ?? "unknown",
                 Created: inspect.Created,
                 Env: inspect.Config?.Env ?? Array.Empty<string>(),
                 Cmd: inspect.Config?.Cmd ?? Array.Empty<string>(),
