@@ -1,6 +1,7 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
+import "Common/container_model.proto";
 
 package citadel.agent.volumes.v1;
 
@@ -50,6 +51,17 @@ message VolumeResponse {
   ClusterVolumeMessage clusterVolume = 9;
   UsageDataMessage usageData = 10;
   bool inUse = 11;
+  repeated ContainerVolumeResult containers = 12;
+}
+
+message ContainerVolumeResult {
+	string id = 1; 
+    string name = 2;
+    string image = 3;
+    string imageId = 4;
+    citadel.agent.common.v1.ContainerStateType state = 5;
+    map<string, string> networks= 6;
+    map<string, citadel.agent.common.v1.HostPortBindingList> ports= 7;
 }
 
 message UsageDataMessage {

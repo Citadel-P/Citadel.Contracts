@@ -1,10 +1,12 @@
 ﻿using System.Text.Json;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
+using Hosting.DockerClient.Models.Images;
 using Hosting.DockerClient.Models.Volumes;
 using Hosting.DockerClient.Serializer;
 using LightResults;
 using Refit;
+using static System.Net.Mime.MediaTypeNames;
 
 namespace Hosting.DockerClient.Services;
 
@@ -22,8 +24,11 @@ internal class VolumeService(IDockerClient dockerClient) : IVolumeService
     {
         try
         {
-            var volumes = await GetVolumes(command, cancellationToken);
-            var usage = await dockerClient.SystemDataUsage([Anonymous.Volume], cancellationToken);
+            var volumesTask = GetVolumes(command, cancellationToken);
+            var usageTask = dockerClient.SystemDataUsage([Anonymous.Volume], cancellationToken);
+
+            var volumes = await volumesTask;
+            var usage = await usageTask;
 
             var usageMap = usage.Volumes?.ToDictionary(v => v.Name) ?? [];
 
@@ -75,9 +80,38 @@ internal class VolumeService(IDockerClient dockerClient) : IVolumeService
     {
         try
         {
-            var response = await dockerClient.VolumeInspect(name, cancellationToken: cancellationToken);
-            var inUse = await IsVolumeInUse(name, cancellationToken);
-            return response.Map() with { InUse = inUse };
+            var filters = new Dictionary<string, IDictionary<string, bool>>
+            {
+                ["volume"] = new Dictionary<string, bool>
+                {
+                    [name] = true
+                }
+            };
+            var inspectTask = dockerClient.VolumeInspect(name, cancellationToken: cancellationToken);
+            var containerTask = dockerClient.ContainerList(all: true, limit: null, size: null, filters: JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringIDictionaryStringBoolean), cancellationToken: cancellationToken);
+            var usageTask = dockerClient.SystemDataUsage([Anonymous.Volume], cancellationToken);
+
+            var inspect = await inspectTask;
+            var containers = await containerTask;
+            var usage = await usageTask;
+
+            var usageData = usage.Volumes.FirstOrDefault(s => s.Name == name)?.UsageData;
+
+            List<ContainerVolume> containerList = new(containers.Count);
+            foreach (var container in containers)
+            {
+                containerList.Add(new ContainerVolume(
+                    Id: container.Id,
+                    Name: container.Names?.ElementAt(0) ?? "",
+                    State: container.State ?? ContainerSummaryState.Exited,
+                    Image: container.Image,
+                    ImageId: container.ImageID,
+                    Networks: container.NetworkSettings.Networks.ToDictionary(n => n.Key, n => string.IsNullOrEmpty(n.Value.NetworkID) ? n.Key : n.Value.NetworkID),
+                    Ports: container.Ports?.Map() ?? []
+                    ));
+            }
+
+            return inspect.Map(usageData: usageData, containers: containerList);
         }
         catch (ApiException ex)
         {
