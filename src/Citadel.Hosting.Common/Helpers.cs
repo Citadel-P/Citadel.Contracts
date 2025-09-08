@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Threading.Channels;
 using NSec.Cryptography;
 
 namespace Hosting.Common;
@@ -112,5 +113,13 @@ public static class Helpers
         }
         return Convert.ToBase64String(salt);
     }
+
+    public static BoundedChannelOptions ChannelDefaultOptions() => new(1_000)
+    {
+        SingleWriter = true,
+        SingleReader = true,
+        AllowSynchronousContinuations = false,
+        FullMode = BoundedChannelFullMode.DropOldest
+    };
 
 }

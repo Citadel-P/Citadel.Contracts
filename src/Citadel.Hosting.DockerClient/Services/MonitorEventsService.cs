@@ -1,9 +1,12 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading.Channels;
+using Hosting.Common;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Containers;
 using Hosting.DockerClient.Models.Platforms;
 using Hosting.DockerClient.Serializer;
+using Microsoft.Extensions.Hosting;
 
 namespace Hosting.DockerClient.Services;
 
@@ -16,14 +19,39 @@ internal class MonitorEventsService(
     IDockerClient dockerClient,
     IContainerService containerService,
     IStreamService streamUtilService,
-    ICacheService cacheService) : IMonitorEventsService
+    ICacheService cacheService) : IMonitorEventsService, IHostedService
 {
-    private readonly Dictionary<string, List<string>> _filters = []; 
+    private readonly Channel<EventMessage> channel = Channel.CreateBounded<EventMessage>(Helpers.ChannelDefaultOptions());
+    private readonly Lock @lock = new();
+    private Task? producerTask;
+
+    private async Task ProduceEvents(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var tsc = dockerClient.SystemEvents(null, null, null, cancellationToken);
+            var events = streamUtilService.MonitorStreamForMessagesAsync<EventMessage>(tsc, MonitorEventsJsonContext.Default.EventMessage, cancellationToken);
+
+            await foreach (var ev in events.WithCancellation(cancellationToken))
+            {
+                await channel.Writer.WriteAsync(ev, cancellationToken);
+            }
+
+            channel.Writer.TryComplete();
+        }
+        catch (OperationCanceledException)
+        {
+            channel.Writer.TryComplete();
+        }
+        catch (Exception ex)
+        {
+            channel.Writer.TryComplete(ex);
+        }
+    }
+
     public async IAsyncEnumerable<DaemonEventResult> StreamEvents([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var tsc = dockerClient.SystemEvents(null, null, null, cancellationToken);
-        var events = streamUtilService.MonitorStreamForMessagesAsync<EventMessage>(tsc, MonitorEventsJsonContext.Default.EventMessage, cancellationToken);
-        await foreach (var ev in events)
+        await foreach (var ev in channel.Reader.ReadAllAsync(cancellationToken))
         {
             var result = await GetEvent(ev, cancellationToken);
             if (result != null)
@@ -47,6 +75,7 @@ internal class MonitorEventsService(
 
     private async Task<DaemonEventResult?> GetContainerEvent(EventMessage @event, CancellationToken cancellationToken)
     {
+        Dictionary<string, List<string>> filters = [];
         if (@event.Action == "kill" || @event.Action == "die" || @event.Action.StartsWith("exec_"))
             return null;
 
@@ -62,11 +91,10 @@ internal class MonitorEventsService(
 
         if (@event.Action != "destroy")
         {
-            _filters.Clear();
-            _filters["id"] = [@event.Actor.ID];
+            filters["id"] = [@event.Actor.ID];
             
-            await Task.Delay(500, cancellationToken);
-            var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(_filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
+            //await Task.Delay(500, cancellationToken);
+            var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
             if (containerList is List<ContainerSummary> list && list.Count > 0)
             {
                 container = ContainerMappers.Map(list[0]);
@@ -123,4 +151,20 @@ internal class MonitorEventsService(
     {
         // todo
     }
+
+    #region Hosted Service
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        lock (@lock)
+        {
+            producerTask ??= Task.Run(() => ProduceEvents(cancellationToken), cancellationToken);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+    #endregion
 }
