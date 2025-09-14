@@ -7,6 +7,8 @@ namespace Hosting.Common;
 
 public static class Helpers
 {
+    private static readonly Random Rng = new();
+
     /// <summary>
     /// Gets the jwt signing key from the specified file
     /// </summary>
@@ -122,4 +124,16 @@ public static class Helpers
         FullMode = BoundedChannelFullMode.DropOldest
     };
 
+    public static async Task DelayWithJitterFor(
+    Func<CancellationToken, Task> task,
+    TimeSpan maxJitter = default,
+    CancellationToken cancellationToken = default)
+    {
+        if (maxJitter == default)
+            maxJitter = TimeSpan.FromMinutes(10);
+
+        var jitter = TimeSpan.FromMilliseconds(Rng.NextInt64(0, (long)maxJitter.TotalMilliseconds));
+        await Task.Delay(jitter, cancellationToken);
+        await task(cancellationToken);
+    }
 }
