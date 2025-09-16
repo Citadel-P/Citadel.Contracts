@@ -11,6 +11,7 @@ public static class Constants
         public static string ContainerInfoGroup(string containerId) => $"container-info:{containerId}";
         public static string ContainerLogGroup(string containerId) => $"container-log:{containerId}";
         public static string ContainersGroup(Guid platformId) => $"containers:{platformId}";
+        public static string ImagesGroup(Guid platformId) => $"images:{platformId}";
     }
     
     public const string LocalDockerHostUrl = "http://localhost.docker";
