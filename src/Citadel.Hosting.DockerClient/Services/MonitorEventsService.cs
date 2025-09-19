@@ -17,9 +17,9 @@ public interface IMonitorEventsService
 
 internal class MonitorEventsService(
     IDockerClient dockerClient,
+    IImageService imageService,
     IContainerService containerService,
-    IStreamService streamUtilService,
-    ICacheService cacheService) : IMonitorEventsService, IHostedService
+    IStreamService streamUtilService) : IMonitorEventsService, IHostedService
 {
     private readonly Channel<EventMessage> channel = Channel.CreateBounded<EventMessage>(Helpers.ChannelDefaultOptions());
     private readonly Lock @lock = new();
@@ -66,12 +66,10 @@ internal class MonitorEventsService(
         return message?.Type switch
         {
             EventMessageType.Container => await GetContainerEvent(message, cancellationToken),
+            EventMessageType.Image => await GetImageEvent(message, cancellationToken),
             _ => null,
         };
     }
-
-    private static bool IsContainerOffline(string action)
-       => action == "stop" || action == "pause" || action == "destroy" || action == "create";
 
     private async Task<DaemonEventResult?> GetContainerEvent(EventMessage @event, CancellationToken cancellationToken)
     {
@@ -93,7 +91,6 @@ internal class MonitorEventsService(
         {
             filters["id"] = [@event.Actor.ID];
             
-            //await Task.Delay(500, cancellationToken);
             var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
             if (containerList is List<ContainerSummary> list && list.Count > 0)
             {
@@ -101,14 +98,12 @@ internal class MonitorEventsService(
             }
         }
 
-        return new DaemonEventResult
-        (
-            id: await cacheService.GetDaemonId(cancellationToken),
-            action: @event.Action,
-            containerId: @event.Actor.ID,
-            type: EventMessageType.Container,
-            container: container
-        );
+        return new DaemonContainerResult
+        {
+            Action = @event.Action,
+            ContainerId = @event.Actor.ID,
+            Container = container
+        };
     }
 
     private async Task<ContainerStatResult> GetContainerStats(string containerId, CancellationToken cancellationToken)
@@ -117,10 +112,48 @@ internal class MonitorEventsService(
         return containerStat ?? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryCache: 0, MemoryActive: 0, RxBytes: 0, TxBytes: 0 );
     }
 
-    private void HandleImageEvent(EventMessage message)
+    private async Task<DaemonEventResult?> GetImageEvent(EventMessage @event, CancellationToken cancellationToken)
     {
-        // todo
+        if (!IsImageLifeCycleChanged(@event.Action)) 
+        {
+            return null; 
+        }
+
+        if (@event.Action == "delete")
+        {
+            return new DaemonImageResult
+            {
+                Action = @event.Action,
+                ImageId = @event.Actor.ID,
+                Image = null
+            };
+        }
+
+        var imageResult = await imageService.GetAsync(@event.Actor.ID, cancellationToken);
+        if (!imageResult.IsSuccess(out var image))
+        {
+            return null;
+        }
+
+        return new DaemonImageResult
+        {
+            Action = @event.Action,
+            ImageId = @event.Actor.ID,
+            Image = image.Map()
+        };
     }
+
+    private static bool IsImageLifeCycleChanged(string action) => action switch
+    {
+        "import" or "load" or "push" or "save" or "tag" or "untag" or "prune" => false,
+        _ => true
+    };
+
+    private static bool IsContainerOffline(string action) => action switch
+    {
+        "stop" or "pause" or "destroy" or "create" => true,
+        _ => false
+    };
 
     private void HandleVolumeEvent(EventMessage message)
     {

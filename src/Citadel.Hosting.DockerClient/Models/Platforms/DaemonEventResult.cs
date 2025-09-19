@@ -1,40 +1,21 @@
 ﻿using Hosting.DockerClient.Models.Containers;
+using Hosting.DockerClient.Models.Images;
 
 namespace Hosting.DockerClient.Models.Platforms;
 
-public sealed class DaemonEventResult (
-    string id,
-    string action,
-    string containerId,
-    EventMessageType type,
-    ContainerResult container)
+public abstract record DaemonEventResult
 {
-    public string Id { get; set; } = id;
-    public string Action { get; set; } = action;
-    public string ContainerId { get; set; } = containerId;
-    public EventMessageType Type { get; set; } = type;
-    public ContainerResult Container { get; set; } = container;
+    public string Action { get; init; }
+}
 
-    public void Reset()
-    {
-        Id = default!;
-        Action = default!;
-        ContainerId = default!;
-        Type = default;
-        Container = default!;
-    }
+public record DaemonContainerResult : DaemonEventResult
+{
+    public string ContainerId { get; init; }
+    public ContainerResult Container { get; init; }
+}
 
-    public void ReInitialize(
-        string id,
-        string action,
-        string containerId,
-        EventMessageType type,
-        ContainerResult container)
-    {
-        Id = id;
-        Type = type;
-        Action = action;
-        Container = container;
-        ContainerId = containerId;
-    }
+public record DaemonImageResult : DaemonEventResult
+{
+    public string ImageId { get; init; }
+    public ImageResult Image { get; init; }
 }

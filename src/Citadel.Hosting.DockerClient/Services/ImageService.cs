@@ -14,6 +14,7 @@ namespace Hosting.DockerClient.Services;
 
 public interface IImageService
 {
+    Task<Result<ImageSummary>> GetAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<IEnumerable<ImageSummary>>> ListAsync(CancellationToken cancellationToken);
     Task<Result<ImageInspectResult>> InspectAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<DeleteImageResult>> DeleteAsync(DeleteImageCommand command, CancellationToken cancellationToken);
@@ -25,6 +26,47 @@ public interface IImageService
 
 internal class ImageService(IDockerClient dockerClient, IStreamService streamUtilService) : IImageService
 {
+    public async Task<Result<ImageSummary>> GetAsync(string imageId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var imageFilter = new Dictionary<string, List<string>>
+            {
+                ["reference"] = [imageId]
+            };
+
+            var containersFilter = new Dictionary<string, IDictionary<string, bool>>
+            {
+                ["ancestor"] = new Dictionary<string, bool>
+                {
+                    [imageId] = true
+                }
+            };
+
+            var imageTask = dockerClient.ImageList(all: true, filters: JsonSerializer.Serialize(imageFilter, FilterJsonContext.Default.DictionaryStringListString), shared_size: null, digests: null, manifests: null, cancellationToken: cancellationToken);
+            var containersTask = dockerClient.ContainerList(true, null, null, filters: JsonSerializer.Serialize(containersFilter, FilterJsonContext.Default.DictionaryStringIDictionaryStringBoolean), cancellationToken);
+
+            var image = (await imageTask).FirstOrDefault();
+            var containers = await containersTask;
+
+            if (image == null)
+            {
+                return Result.Failure<ImageSummary>(new NotFoundError($"Image with ID {imageId} not found."));
+            }
+
+            image.Containers = containers.Count;
+            return image;
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<ImageSummary>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<ImageSummary>(new InternalServerError(ex.Message));
+        }
+    }
+
     public async Task<Result<IEnumerable<ImageSummary>>> ListAsync(CancellationToken cancellationToken)
     {
         try

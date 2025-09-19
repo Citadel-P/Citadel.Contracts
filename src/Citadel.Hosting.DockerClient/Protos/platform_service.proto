@@ -36,11 +36,19 @@ message PlatformStatsResponse {
 }
 
 message DaemonEventResponse {
-    string id = 1;
-    string action = 2; 
-    string containerId = 3;
-    EventMessageType eventMessageType = 4;
-    citadel.agent.common.v1.ContainerMessage container = 5;
+    oneof kind {
+        DaemonContainerEventResponse daemonContainerEventResponse = 1;
+        DaemonImageEventResponse daemonImageEventResponse = 2;
+      }
+}
+message DaemonContainerEventResponse {
+    string action = 1; 
+    string containerId = 2;
+    citadel.agent.common.v1.ContainerMessage container = 3;
+}
+message DaemonImageEventResponse {
+    string action = 1; 
+    string imageId = 2;
 }
 
 enum EventMessageType {
