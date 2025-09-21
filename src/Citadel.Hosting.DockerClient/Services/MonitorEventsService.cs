@@ -97,7 +97,7 @@ internal class MonitorEventsService(
                 container = ContainerMappers.Map(list[0]);
             }
         }
-
+        
         return new DaemonContainerResult
         {
             Action = @event.Action,
