@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package citadel.agent.common.v1;
+
+message ListImageResponse {
+	repeated ImageReply images = 1;
+}
+message ImageReply {
+	string id = 1;
+	string parentId = 2;
+	repeated string repoTags = 3;
+	repeated string repoDigests = 4;
+	int64 created = 5;
+	double size = 6;
+	int64 sharedSize = 7;
+	double virtualSize = 8;
+	int32 containers = 9;
+	map<string, string> Labels = 10;
+}

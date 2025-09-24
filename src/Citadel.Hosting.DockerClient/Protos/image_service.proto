@@ -1,11 +1,12 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "Common/container_model.proto";
+import "Common/image_model.proto";
 
 package citadel.agent.images.v1;
 
 service ImageService {
-	rpc List (ListImagesRequest) returns (ListImageResponse);
+	rpc List (ListImagesRequest) returns (citadel.agent.common.v1.ListImageResponse);
 	rpc Delete (DeleteImageRequest) returns (DeleteImageResponse);
 	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
 	rpc History (HistoryImageRequest) returns(HistoryImageResponse);
@@ -17,9 +18,6 @@ message ListImagesRequest {
 
 }
 
-message ListImageResponse {
-	repeated ImageReply images = 1;
-}
 message HistoryImageRequest {
 	string id = 1;
 }
@@ -42,18 +40,7 @@ message GetRunImageInfoResponse {
     repeated string exposedPorts = 3;
 }
 
-message ImageReply {
-	string id = 1;
-	string parentId = 2;
-	repeated string repoTags = 3;
-	repeated string repoDigests = 4;
-	int64 created = 5;
-	double size = 6;
-	int64 sharedSize = 7;
-	double virtualSize = 8;
-	int32 containers = 9;
-	map<string, string> Labels = 10;
-}
+
 
 message PullImageRequest {
 	string fromImage = 1;
