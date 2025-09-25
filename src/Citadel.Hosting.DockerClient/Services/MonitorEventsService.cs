@@ -129,18 +129,20 @@ internal class MonitorEventsService(
             };
         }
 
-        var imageResult = await imageService.GetAsync(@event.Actor.ID, cancellationToken);
-        if (!imageResult.IsSuccess(out var image))
-        {
-            return null;
-        }
+        return null;
 
-        return new DaemonImageResult
-        {
-            Action = @event.Action,
-            ImageId = @event.Actor.ID,
-            Image = image.Map()
-        };
+        //var imageResult = await imageService.GetAsync(@event.Actor.ID, cancellationToken);
+        //if (!imageResult.IsSuccess(out var image))
+        //{
+        //    return null;
+        //}
+
+        //return new DaemonImageResult
+        //{
+        //    Action = @event.Action,
+        //    ImageId = @event.Actor.ID,
+        //    Image = image.Map()
+        //};
     }
 
     private static bool IsImageLifeCycleChanged(string action) => action switch
