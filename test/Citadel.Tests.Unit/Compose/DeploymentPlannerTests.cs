@@ -25,7 +25,7 @@ public class DeploymentPlannerTests
 
         // Fake image inspect -> fail, so it triggers a pull
         mockImages.Setup(i => i.InspectAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                  .ReturnsAsync(Result.Failure<ImageInspect>(new NotFoundError("not found")));
+            .ReturnsAsync(Result.Failure<ImageInspectResult>(new NotFoundError("not found")));
 
         // Fake image pull -> emit one message
         mockImages.Setup(i => i.StreamPullImage(It.IsAny<PullImageStreamCommand>(), It.IsAny<CancellationToken>()))
@@ -80,7 +80,7 @@ public class DeploymentPlannerTests
 
         // Fake image inspect -> success, no pull needed
         mockImages.Setup(i => i.InspectAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                  .ReturnsAsync(Result.Success(new ImageInspect()));
+                  .ReturnsAsync(Result.Success(GetImageInspectResult()));
 
         mockContainers.Setup(c => c.CreateAsync(It.IsAny<CreateContainersCommand>(), It.IsAny<CancellationToken>()))
                       .ReturnsAsync(Result.Success("container123"));
@@ -122,7 +122,7 @@ public class DeploymentPlannerTests
         var mockVolumes = new Mock<IVolumeService>();
 
         mockImages.Setup(i => i.InspectAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                  .ReturnsAsync(Result.Success(new ImageInspect()));
+                  .ReturnsAsync(Result.Success(GetImageInspectResult()));
 
         mockContainers.Setup(c => c.CreateAsync(It.IsAny<CreateContainersCommand>(), It.IsAny<CancellationToken>()))
                       .ReturnsAsync(Result.Failure<string>(new Error("boom")));
@@ -198,7 +198,7 @@ public class DeploymentPlannerTests
         var mockVolumes = new Mock<IVolumeService>();
 
         mockImages.Setup(i => i.InspectAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                  .ReturnsAsync(Result.Success(new ImageInspect()));
+                  .ReturnsAsync(Result.Success(GetImageInspectResult()));
 
         mockContainers.Setup(c => c.CreateAsync(It.IsAny<CreateContainersCommand>(), It.IsAny<CancellationToken>()))
                       .ReturnsAsync(Result.Success("ok"));
@@ -245,4 +245,22 @@ public class DeploymentPlannerTests
         yield return item;
         await Task.CompletedTask;
     }
+
+    private ImageInspectResult GetImageInspectResult() =>
+        new
+        (
+            Id : "fake-id",
+            Size: 12345678,
+            Os: "linux",
+            Created: "2025-01-01",
+            Architecture: "amd64",
+            Env: new List<string> { "VAR1=value1", "VAR2=value2" },
+            Cmd: new List<string> { "/bin/sh", "-c", "nginx -g 'daemon off;'" },
+            RepoTags: new List<string> { "nginx:latest" },
+            Containers: new List<ContainerImage>(),
+            Volumes: new List<string>(),
+            ExposedPorts: new List<string> { "80/tcp", "443/tcp" },
+            Layers: new List<HistoryResponseItem>(),
+            Labels: new Dictionary<string, string>()
+        );
 }
