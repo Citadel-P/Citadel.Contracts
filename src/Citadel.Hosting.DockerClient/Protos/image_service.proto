@@ -6,6 +6,7 @@ import "Common/image_model.proto";
 package citadel.agent.images.v1;
 
 service ImageService {
+	rpc Get(GetImageRequest) returns (citadel.agent.common.v1.ImageReply);
 	rpc List (ListImagesRequest) returns (citadel.agent.common.v1.ListImageResponse);
 	rpc Delete (DeleteImageRequest) returns (DeleteImageResponse);
 	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
@@ -13,6 +14,9 @@ service ImageService {
 	rpc GetRunImageInfoAsync (GetRunImageInfoRequest) returns (GetRunImageInfoResponse);
 
 	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
+}
+message GetImageRequest {
+	string id = 1;
 }
 message ListImagesRequest {
 
