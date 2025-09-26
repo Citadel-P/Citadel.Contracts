@@ -116,12 +116,17 @@ public static class Helpers
         return Convert.ToBase64String(salt);
     }
 
-    public static BoundedChannelOptions ChannelDefaultOptions() => new(1_000)
+    public static BoundedChannelOptions ChannelDefaultOptions(
+        int capacity = 100,
+        bool singleWriter = true,
+        bool singleReader = true,
+        BoundedChannelFullMode boundedChannelFullMode = BoundedChannelFullMode.Wait)
+    => new(capacity)
     {
-        SingleWriter = true,
-        SingleReader = true,
+        SingleWriter = singleWriter,
+        SingleReader = singleReader,
         AllowSynchronousContinuations = false,
-        FullMode = BoundedChannelFullMode.DropOldest
+        FullMode = boundedChannelFullMode
     };
 
     public static async Task DelayWithJitterFor(
