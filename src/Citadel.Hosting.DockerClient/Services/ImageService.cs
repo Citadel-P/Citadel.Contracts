@@ -1,6 +1,7 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Hosting.Common;
 using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.HttpClient;
@@ -30,11 +31,6 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
     {
         try
         {
-            var imageFilter = new Dictionary<string, List<string>>
-            {
-                ["reference"] = [imageId]
-            };
-
             var containersFilter = new Dictionary<string, IDictionary<string, bool>>
             {
                 ["ancestor"] = new Dictionary<string, bool>
@@ -43,10 +39,10 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
                 }
             };
 
-            var imageTask = dockerClient.ImageList(all: true, filters: JsonSerializer.Serialize(imageFilter, FilterJsonContext.Default.DictionaryStringListString), shared_size: null, digests: null, manifests: null, cancellationToken: cancellationToken);
+            var imageTask = dockerClient.ImageInspect(name: imageId, manifests: false, cancellationToken: cancellationToken);
             var containersTask = dockerClient.ContainerList(true, null, null, filters: JsonSerializer.Serialize(containersFilter, FilterJsonContext.Default.DictionaryStringIDictionaryStringBoolean), cancellationToken);
 
-            var image = (await imageTask).FirstOrDefault();
+            var image = await imageTask;
             var containers = await containersTask;
 
             if (image == null)
@@ -54,8 +50,18 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
                 return Result.Failure<ImageSummary>(new NotFoundError($"Image with ID {imageId} not found."));
             }
 
-            image.Containers = containers.Count;
-            return image;
+            return new ImageSummary()
+            {
+                Id = image.Id,
+                Containers = containers.Count,
+                Created = (int)Helpers.ParseToUnixSeconds(image.Created.AsSpan()),
+                ParentId = image.Parent,
+                RepoDigests = image.RepoDigests ?? [] ,
+                RepoTags = image.RepoTags ?? [] ,
+                Size = image?.Size ?? 0,
+                VirtualSize = image?.VirtualSize ?? 0,
+                Labels = image?.Config?.Labels ?? new Dictionary<string, string>() 
+            };
         }
         catch (ApiException ex)
         {

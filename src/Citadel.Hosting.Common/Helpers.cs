@@ -141,4 +141,18 @@ public static class Helpers
         await Task.Delay(jitter, cancellationToken);
         await task(cancellationToken);
     }
+
+    public static long ParseToUnixSeconds(ReadOnlySpan<char> input)
+    {
+        // yyyy-MM-ddTHH:mm:ss
+        int year = int.Parse(input[..4]);
+        int month = int.Parse(input.Slice(5, 2));
+        int day = int.Parse(input.Slice(8, 2));
+        int hour = int.Parse(input.Slice(11, 2));
+        int minute = int.Parse(input.Slice(14, 2));
+        int second = int.Parse(input.Slice(17, 2));
+
+        var dto = new DateTimeOffset(year, month, day, hour, minute, second, TimeSpan.Zero);
+        return dto.ToUnixTimeSeconds();
+    }
 }
