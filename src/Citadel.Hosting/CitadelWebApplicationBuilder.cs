@@ -59,7 +59,7 @@ public static class CitadelWebApplicationBuilder
     {
         if (app.Environment.IsDevelopment())
         {
-            app.UseStaticFiles(); // for Swagger UI
+            app.UseStaticFiles();
         }
 
         app.UseMiddleware<UnhandledExceptionMiddleware>();

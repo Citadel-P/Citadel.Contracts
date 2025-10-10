@@ -5,16 +5,15 @@ namespace Hosting.OpenApi;
 
 public static class SwaggerUIOptionsExtension
 {
-    public static void AddCustomSwaggerUIOptions(this SwaggerUIOptions options, bool isDevelopment)
+    public static SwaggerUIOptions AddCustomSwaggerUIOptions(this SwaggerUIOptions options)
     {
-        if (isDevelopment)
-        {
-            options.EnableDeepLinking();
-            options.DisplayOperationId();
-            options.DisplayRequestDuration();
-            options.EnableTryItOutByDefault();
-            options.EnablePersistAuthorization();
-            options.InjectStylesheet("../swagger-ui/custom.css");
-        }
+        options.EnableDeepLinking();
+        options.DisplayOperationId();
+        options.DisplayRequestDuration();
+        options.EnableTryItOutByDefault();
+        options.EnablePersistAuthorization();
+        options.InjectStylesheet("../swagger-ui/custom.css");
+
+        return options;
     }
 }
