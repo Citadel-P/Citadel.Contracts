@@ -1,7 +1,4 @@
-﻿using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Text.Json;
-using Hosting.Common;
+﻿using Hosting.Common;
 using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.HttpClient;
@@ -10,6 +7,11 @@ using Hosting.DockerClient.Models.Images;
 using Hosting.DockerClient.Serializer;
 using LightResults;
 using Refit;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Channels;
 
 namespace Hosting.DockerClient.Services;
 
@@ -197,10 +199,47 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
 
     public async IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var stream = dockerClient.ImageCreate(command.FromImage, command.FromSrc, command.Repo, command.Tag, null, command.Changes, "", null, command.Auth, cancellationToken);
-        await foreach (var message in streamUtilService.MonitorStreamForMessagesAsync<JSONMessage>(stream, PullImageJsonContext.Default.JSONMessage, cancellationToken))
+        // This producer/consumer pattern is used to catch stream exceptions and return a friendly error to the user.
+        var channel = Channel.CreateBounded<JSONMessage>(new BoundedChannelOptions(100)
         {
-            yield return message;
+            SingleReader = true,
+            SingleWriter = true
+        });
+
+        _ = Produce(channel.Writer, command, cancellationToken);
+
+        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        {
+            yield return item;
+        }
+    }
+
+    private async Task Produce(ChannelWriter<JSONMessage> writer, PullImageStreamCommand command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var streamTask = dockerClient.ImageCreate(command.FromImage, command.FromSrc, command.Repo, command.Tag, null, command.Changes, "", null, command.Auth, cancellationToken);
+
+            await foreach (var message in streamUtilService.MonitorStreamForMessagesAsync<JSONMessage>(
+                streamTask, PullImageJsonContext.Default.JSONMessage, cancellationToken))
+            {
+                if (!writer.TryWrite(message))
+                {
+                    await writer.WriteAsync(message, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            writer.TryComplete();
+        }
+        catch (Exception ex)
+        {
+            writer.TryWrite(new JSONMessage
+            {
+                Error = new JSONError { Code = 500, Message = ex.Message },
+                ErrorMessage = ex.Message,
+                Status = "error"
+            });
+            writer.TryComplete();
         }
     }
 

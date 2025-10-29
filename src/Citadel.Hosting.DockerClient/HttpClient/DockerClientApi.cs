@@ -12352,7 +12352,7 @@ namespace Hosting.DockerClient
         public ulong? KeepOldSnapshots { get; set; }
 
         /// <summary>
-        /// The number of log entries to keep around to sync up slow followers
+        /// The number of log entries to keep around to lock up slow followers
         /// <br/>after a snapshot is created.
         /// <br/>
         /// </summary>

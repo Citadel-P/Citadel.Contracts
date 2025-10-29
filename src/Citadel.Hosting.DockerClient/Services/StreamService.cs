@@ -68,10 +68,24 @@ internal class StreamService : IStreamService
         var primaryBuffer = rentedPrimaryBuffer.Memory;
         int bufferedBytesCount = 0;
 
-        bufferedBytesCount = await stream.ReadAsync(primaryBuffer, cancellationToken);
+        bufferedBytesCount = await stream.ReadAsync(primaryBuffer, cancellationToken).ConfigureAwait(false);
         if (bufferedBytesCount == 0)
         {
             yield break;
+        }
+
+        // Ensure we have enough bytes to reliably detect framed logs
+        if (bufferedBytesCount < HeaderLength)
+        {
+            while (bufferedBytesCount < HeaderLength)
+            {
+                var read = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+                bufferedBytesCount += read;
+            }
         }
 
         if (IsFramedLog(bufferedBytesCount, primaryBuffer))
@@ -87,7 +101,7 @@ internal class StreamService : IStreamService
                         primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
                     }
                     bufferOffset = 0;
-                    int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
+                    int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken).ConfigureAwait(false);
                     if (bytesRead == 0) yield break;
                     bufferedBytesCount += bytesRead;
                     continue;
@@ -106,30 +120,64 @@ internal class StreamService : IStreamService
 
                 if (payloadLength > 0)
                 {
-                    while (bufferedBytesCount < payloadLength && !cancellationToken.IsCancellationRequested)
+                    if (payloadLength > primaryBuffer.Length)
                     {
-                        if (bufferOffset > 0)
-                        {
-                            primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
-                            bufferOffset = 0;
-                        }
-                        int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
-                        if (bytesRead == 0) yield break;
-                        bufferedBytesCount += bytesRead;
-                    }
+                        using var rentedLarge = MemoryPool<byte>.Shared.Rent(payloadLength);
+                        var largeBuffer = rentedLarge.Memory.Slice(0, payloadLength);
 
-                    if (bufferedBytesCount >= payloadLength)
-                    {
-                        var payload = primaryBuffer.Slice(bufferOffset, payloadLength);
-                        int cleanedLength = StripAnsiInPlace(payload.Span);
-                        var cleanedPayload = payload.Slice(0, cleanedLength);
-                        int trimmedLength = TrimLineInPlace(cleanedPayload.Span);
+                        int copied = Math.Min(bufferedBytesCount, payloadLength);
+                        if (copied > 0)
+                        {
+                            primaryBuffer.Slice(bufferOffset, copied).CopyTo(largeBuffer);
+                            bufferOffset += copied;
+                            bufferedBytesCount -= copied;
+                        }
+
+                        int remaining = payloadLength - copied;
+                        int totalRead = 0;
+                        while (remaining > 0 && !cancellationToken.IsCancellationRequested)
+                        {
+                            int read = await stream.ReadAsync(largeBuffer.Slice(copied + totalRead, remaining), cancellationToken).ConfigureAwait(false);
+                            if (read == 0) yield break;
+                            totalRead += read;
+                            remaining -= read;
+                        }
+
+                        int cleanedLength = StripAnsiInPlace(largeBuffer.Span);
+                        int trimmedLength = TrimLineInPlace(largeBuffer.Span.Slice(0, cleanedLength));
                         if (trimmedLength > 0)
                         {
-                            yield return cleanedPayload.Slice(0, trimmedLength);
+                            var output = new byte[trimmedLength];
+                            largeBuffer.Slice(0, trimmedLength).CopyTo(output);
+                            yield return output;
                         }
-                        bufferOffset += payloadLength;
-                        bufferedBytesCount -= payloadLength;
+                    }
+                    else
+                    {
+                        while (bufferedBytesCount < payloadLength && !cancellationToken.IsCancellationRequested)
+                        {
+                            if (bufferOffset > 0)
+                            {
+                                primaryBuffer.Slice(bufferOffset, bufferedBytesCount).CopyTo(primaryBuffer);
+                                bufferOffset = 0;
+                            }
+                            int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken).ConfigureAwait(false);
+                            if (bytesRead == 0) yield break;
+                            bufferedBytesCount += bytesRead;
+                        }
+
+                        if (bufferedBytesCount >= payloadLength)
+                        {
+                            var payload = primaryBuffer.Slice(bufferOffset, payloadLength);
+                            int cleanedLength = StripAnsiInPlace(payload.Span);
+                            int trimmedLength = TrimLineInPlace(payload.Span.Slice(0, cleanedLength));
+                            if (trimmedLength > 0)
+                            {
+                                yield return payload.Slice(0, trimmedLength);
+                            }
+                            bufferOffset += payloadLength;
+                            bufferedBytesCount -= payloadLength;
+                        }
                     }
                 }
             }
@@ -147,11 +195,10 @@ internal class StreamService : IStreamService
                 {
                     var line = primaryBuffer.Slice(bufferOffset, newLineIndex);
                     int cleanedLength = StripAnsiInPlace(line.Span);
-                    var cleanedLine = line.Slice(0, cleanedLength);
-                    int trimmedLength = TrimLineInPlace(cleanedLine.Span);
+                    int trimmedLength = TrimLineInPlace(line.Span.Slice(0, cleanedLength));
                     if (trimmedLength > 0)
                     {
-                        yield return cleanedLine.Slice(0, trimmedLength);
+                        yield return line.Slice(0, trimmedLength);
                     }
                     bufferOffset += newLineIndex + 1;
                     bufferedBytesCount -= (newLineIndex + 1);
@@ -166,23 +213,27 @@ internal class StreamService : IStreamService
 
                 if (bufferedBytesCount == primaryBuffer.Length)
                 {
-                    yield return primaryBuffer.Slice(0, bufferedBytesCount);
+                    var chunk = primaryBuffer.Slice(0, bufferedBytesCount);
+                    int cleanedLength = StripAnsiInPlace(chunk.Span);
+                    if (cleanedLength > 0)
+                    {
+                        yield return chunk.Slice(0, cleanedLength);
+                    }
                     bufferedBytesCount = 0;
                     continue;
                 }
 
-                int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken);
+                int bytesRead = await stream.ReadAsync(primaryBuffer.Slice(bufferedBytesCount), cancellationToken).ConfigureAwait(false);
                 if (bytesRead == 0)
                 {
                     if (bufferedBytesCount > 0)
                     {
                         var finalLine = primaryBuffer.Slice(0, bufferedBytesCount);
                         int cleanedLength = StripAnsiInPlace(finalLine.Span);
-                        var cleanedFinal = finalLine.Slice(0, cleanedLength);
-                        int trimmedLength = TrimLineInPlace(cleanedFinal.Span);
+                        int trimmedLength = TrimLineInPlace(finalLine.Span.Slice(0, cleanedLength));
                         if (trimmedLength > 0)
                         {
-                            yield return cleanedFinal.Slice(0, trimmedLength);
+                            yield return finalLine.Slice(0, trimmedLength);
                         }
                     }
                     break;
@@ -285,6 +336,7 @@ internal class StreamService : IStreamService
         buffer.Span[2] == 0 &&
         buffer.Span[3] == 0;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int StripAnsiInPlace(Span<byte> span)
     {
         int writeIndex = 0;
@@ -310,6 +362,7 @@ internal class StreamService : IStreamService
         return writeIndex;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int TrimLineInPlace(Span<byte> span)
     {
         int start = 0;

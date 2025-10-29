@@ -17,12 +17,12 @@ public interface IMonitorEventsService
 
 internal class MonitorEventsService(
     IDockerClient dockerClient,
-    IImageService imageService,
     IContainerService containerService,
     IStreamService streamUtilService) : IMonitorEventsService, IHostedService
 {
     private readonly Channel<EventMessage> channel = Channel.CreateBounded<EventMessage>(Helpers.ChannelDefaultOptions());
     private readonly Lock @lock = new();
+    private CancellationTokenSource? cts;
     private Task? producerTask;
 
     private async Task ProduceEvents(CancellationToken cancellationToken)
@@ -34,7 +34,10 @@ internal class MonitorEventsService(
 
             await foreach (var ev in events.WithCancellation(cancellationToken))
             {
-                await channel.Writer.WriteAsync(ev, cancellationToken);
+                if (!channel.Writer.TryWrite(ev))
+                {
+                    await channel.Writer.WriteAsync(ev, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             channel.Writer.TryComplete();
@@ -53,7 +56,7 @@ internal class MonitorEventsService(
     {
         await foreach (var ev in channel.Reader.ReadAllAsync(cancellationToken))
         {
-            var result = await GetEvent(ev, cancellationToken);
+            var result = await GetEvent(ev, cancellationToken).ConfigureAwait(false);
             if (result != null)
             {
                 yield return result;
@@ -73,13 +76,15 @@ internal class MonitorEventsService(
 
     private async Task<DaemonEventResult?> GetContainerEvent(EventMessage @event, CancellationToken cancellationToken)
     {
-        Dictionary<string, List<string>> filters = [];
-        if (@event.Action == "kill" || @event.Action == "die" || @event.Action.StartsWith("exec_"))
+        Dictionary<string, List<string>> filters = new(capacity: 1);
+        if (string.Equals(@event.Action, "kill", StringComparison.Ordinal) ||
+            string.Equals(@event.Action, "die", StringComparison.Ordinal) ||
+            @event.Action.StartsWith("exec_", StringComparison.Ordinal))
             return null;
 
         var containerStat = IsContainerOffline(@event.Action)
             ? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryActive: 0, MemoryCache: 0, RxBytes: 0, TxBytes: 0)
-            : await GetContainerStats(@event.Actor.ID, cancellationToken);
+            : await GetContainerStats(@event.Actor.ID, cancellationToken).ConfigureAwait(false);
 
         var container = new ContainerResult
         (
@@ -91,7 +96,7 @@ internal class MonitorEventsService(
         {
             filters["id"] = [@event.Actor.ID];
             
-            var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken);
+            var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken).ConfigureAwait(false);
             if (containerList is List<ContainerSummary> list && list.Count > 0)
             {
                 container = ContainerMappers.Map(list[0]);
@@ -190,16 +195,39 @@ internal class MonitorEventsService(
     #region Hosted Service
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        lock (@lock)
+        using (@lock.EnterScope())
         {
-            producerTask ??= Task.Run(() => ProduceEvents(cancellationToken), cancellationToken);
+            if (producerTask is { IsCompleted: false })
+            {
+                return Task.CompletedTask;
+            }
+            cts?.Dispose();
+            cts = new CancellationTokenSource();
+            producerTask = Task.Run(() => ProduceEvents(cts.Token), CancellationToken.None);
         }
         return Task.CompletedTask;
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
+    public async Task StopAsync(CancellationToken cancellationToken)
     {
-        return Task.CompletedTask;
+        Task? taskToAwait = null;
+        using (@lock.EnterScope())
+        {
+            if (cts is not null)
+            {
+                try { cts.Cancel(); } catch { }
+                cts.Dispose();
+                cts = null;
+            }
+            taskToAwait = producerTask;
+            producerTask = null;
+        }
+
+        if (taskToAwait is not null)
+        {
+            try { await taskToAwait.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        }
+        channel.Writer.TryComplete();
     }
     #endregion
 }
