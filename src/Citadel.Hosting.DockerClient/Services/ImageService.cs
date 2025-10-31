@@ -56,13 +56,13 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
             {
                 Id = image.Id,
                 Containers = containers.Count,
-                Created = (int)Helpers.ParseToUnixSeconds(image.Created.AsSpan()),
-                ParentId = image.Parent,
-                RepoDigests = image.RepoDigests ?? [] ,
-                RepoTags = image.RepoTags ?? [] ,
+                Created = string.IsNullOrEmpty(image?.Created) ? 0:(int)Helpers.ParseToUnixSeconds(image.Created.AsSpan()),
+                ParentId = image?.Parent,
+                RepoDigests = image?.RepoDigests ?? [],
+                RepoTags = image?.RepoTags ?? [],
                 Size = image?.Size ?? 0,
                 VirtualSize = image?.VirtualSize ?? 0,
-                Labels = image?.Config?.Labels ?? new Dictionary<string, string>() 
+                Labels = image?.Config?.Labels ?? new Dictionary<string, string>()
             };
         }
         catch (ApiException ex)
