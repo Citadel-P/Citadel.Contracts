@@ -308,7 +308,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                 cancellationToken: cancellationToken);
 
             if (containerList is List<ContainerSummary> list && list.Count > 0)
-                return ContainerMappers.Map(list[0], containerId);
+                return ContainerMappers.Map(list[0]);
         }
         catch (ApiException)
         {

@@ -24,20 +24,6 @@ internal static class ContainerMappers
         );
     }
 
-    internal static ContainerResult Map(this ContainerSummary container, string? id = null)
-    {
-        return new (
-            Id: id ?? container.Id,
-            Image: container.Image,
-            State: container.State,
-            Ports: container.Ports?.Map(),
-            Status: container.Status,
-            Created: container.Created,
-            ImageID: container.ImageID,
-            Name: container.Names?.ElementAt(0) ?? "N/A",
-            Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null);
-    }
-
     public static Dictionary<string, IReadOnlyList<PortBinding>> Map(this ICollection<Port> ports)
     {
         var result = new Dictionary<string, IReadOnlyList<PortBinding>>(ports.Count, StringComparer.OrdinalIgnoreCase);
