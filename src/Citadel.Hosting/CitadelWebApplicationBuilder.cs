@@ -1,5 +1,4 @@
 ﻿using System.Reflection;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hosting.Common.Converters;
 using Hosting.Middlewares;
@@ -36,17 +35,13 @@ public static class CitadelWebApplicationBuilder
     {
         builder.Services
             .AddOptions()
-            .ConfigureHttpJsonOptions(cfg => // For response serialization
+            .ConfigureHttpJsonOptions(cfg =>
             {
-                options?.WithJsonResponseOptions?.Invoke(cfg);
+                options?.WithJsonOptions?.Invoke(cfg);
                 cfg.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
                 cfg.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
                 cfg.SerializerOptions.Converters.Add(new DatetimeOffsetConverter());
                 cfg.SerializerOptions.Converters.Add(new DatetimeConverter());
-            })
-            .Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(cfg => // for input serialization (e.g model binding)
-            {
-                options?.WithJsonRequestOptions?.Invoke(cfg.JsonSerializerOptions);
             })
             .AddHttpContextAccessor()
             .AddProblemDetails();
@@ -114,10 +109,5 @@ public class CitadelWebApplicationOptions
     /// <summary>
     /// Additional json response options if any
     /// </summary>
-    public Action<JsonOptions>? WithJsonResponseOptions { get; init; }
-
-    /// <summary>
-    /// Additional json request options if any
-    /// </summary>
-    public Action<JsonSerializerOptions>? WithJsonRequestOptions { get; init; }    
+    public Action<JsonOptions>? WithJsonOptions { get; init; }
 }
