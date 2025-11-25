@@ -6,7 +6,7 @@ namespace Hosting.Common;
 public static partial class Validators
 {
     private const int idMinLength = 3;
-    private const int idMaxLength = 32;
+    private const int idMaxLength = 64;
     private const int hashIdMinLength = 4;
     private const int hashIdMaxLength = 71;
     private const string hashIdRegex = "^[a-z0-9:]+$";
