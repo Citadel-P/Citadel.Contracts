@@ -99,10 +99,21 @@ internal class MonitorEventsService(
             var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken).ConfigureAwait(false);
             if (containerList is List<ContainerSummary> list && list.Count > 0)
             {
-                container = ContainerMappers.Map(list[0]);
+                var containerSummary = list[0];
+                // Pause/unpause events can arrive before the state is updated, so we manually enforce the state.
+                if (@event.Action == "pause")
+                {
+                    if (containerSummary.State != ContainerSummaryState.Paused)
+                        containerSummary.State = ContainerSummaryState.Paused;
+                }
+                if (@event.Action == "unpause")
+                {
+                    containerSummary.State = ContainerSummaryState.Running;
+                }
+                container = ContainerMappers.Map(containerSummary);
             }
         }
-        
+
         return new DaemonContainerResult
         {
             Action = @event.Action,
