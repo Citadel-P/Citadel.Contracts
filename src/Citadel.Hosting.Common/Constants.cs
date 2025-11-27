@@ -24,7 +24,6 @@ public static class Constants
 
 
     public const string DbFilePath = "./data/citadel.db";
-    public const string DefaultImagesDefinitionsPath = "./data/default.docker.images.json";
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";
 
