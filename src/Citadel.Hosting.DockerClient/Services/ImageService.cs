@@ -10,7 +10,6 @@ using Refit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Channels;
 
 namespace Hosting.DockerClient.Services;
@@ -22,7 +21,7 @@ public interface IImageService
     Task<Result<ImageInspectResult>> InspectAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<DeleteImageResult>> DeleteAsync(DeleteImageCommand command, CancellationToken cancellationToken);
     Task<Result<IEnumerable<HistoryResponseItem>>> HistoryAsync(string imageId, CancellationToken cancellationToken);
-    Task<Result<RunImageInfoResult>> GetRunInfoAsync(string imageId, CancellationToken cancellationToken);
+    Task<Result<ExposedPortsResult>> GetExposedPorts(string imageId, CancellationToken cancellationToken);
 
     IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, CancellationToken cancellationToken);
 }
@@ -260,33 +259,25 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         }
     }
 
-    public async Task<Result<RunImageInfoResult>> GetRunInfoAsync(string imageId, CancellationToken cancellationToken)
+    public async Task<Result<ExposedPortsResult>> GetExposedPorts(string imageId, CancellationToken cancellationToken)
     {
         try
         {
             var inspectTask = dockerClient.ImageInspect(imageId, null, cancellationToken);
-            var networksTask = dockerClient.NetworkList(null, cancellationToken);
-            var volumesTask = dockerClient.VolumeList(null, cancellationToken);
-
+            
             var inspect = await inspectTask;
-            var networks = await networksTask;
-            var volumes = await volumesTask;
 
             List<string> exposedPortList = [.. inspect.Config.ExposedPorts?.Select(s => s.Key) ?? []];
-            List<string> networkNameList = [.. networks.Select(s => s.Name)];
-            List<string> volumeNameList = [.. volumes.Volumes?.Select(s => s.Name) ?? []];
-            return new RunImageInfoResult(
-                Volumes: volumeNameList,
-                Networks: networkNameList,
-                ExposedPorts: exposedPortList);
+           
+            return new ExposedPortsResult(Ports: exposedPortList);
         }
         catch (ApiException ex)
         {
-            return ex.ToError<RunImageInfoResult>();
+            return ex.ToError<ExposedPortsResult>();
         }
         catch (Exception ex)
         {
-            return Result.Failure<RunImageInfoResult>(ex.Message);
+            return Result.Failure<ExposedPortsResult>(ex.Message);
         }
     }
 }
