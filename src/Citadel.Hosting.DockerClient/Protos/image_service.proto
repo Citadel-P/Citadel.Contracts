@@ -11,7 +11,7 @@ service ImageService {
 	rpc Delete (DeleteImageRequest) returns (DeleteImageResponse);
 	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
 	rpc History (HistoryImageRequest) returns(HistoryImageResponse);
-	rpc GetRunImageInfoAsync (GetRunImageInfoRequest) returns (GetRunImageInfoResponse);
+	rpc GetExposedports (GetExposedPortsRequest) returns (GetExposedPortsResponse);
 
 	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
 }
@@ -35,16 +35,12 @@ message HistoryImageItemResponse {
 	int64 size= 4;
 	string comment= 5;
 }
-message GetRunImageInfoRequest {
+message GetExposedPortsRequest {
 	string id = 1;
 }
-message GetRunImageInfoResponse {
-	repeated string volumes = 1;
-    repeated string networks = 2;
-    repeated string exposedPorts = 3;
+message GetExposedPortsResponse {
+    repeated string ports = 3;
 }
-
-
 
 message PullImageRequest {
 	string fromImage = 1;
