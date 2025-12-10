@@ -11,7 +11,7 @@ service ImageService {
 	rpc Delete (DeleteImageRequest) returns (DeleteImageResponse);
 	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
 	rpc History (HistoryImageRequest) returns(HistoryImageResponse);
-	rpc GetExposedports (GetExposedPortsRequest) returns (GetExposedPortsResponse);
+	rpc GetExposedPorts (GetExposedPortsRequest) returns (GetExposedPortsResponse);
 
 	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
 }
