@@ -26,4 +26,12 @@ public static class PermissionExtensions
         }
         return false;
     }
+
+    public static Guid GetActorId(this ClaimsPrincipal user)
+    {
+        var actorIdClaim = user.FindFirst("actorId") 
+            ?? throw new ArgumentNullException("ActorId claim is missing");
+        
+        return Guid.Parse(actorIdClaim.Value);
+    }
 }
