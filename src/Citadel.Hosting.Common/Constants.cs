@@ -36,4 +36,10 @@ public static class Constants
         }
     }
 
+    public static readonly string DefaultRegistryName = "Docker Hub";
+    public static readonly Guid DefaultRegistryId = Guid.Parse("00000000-0000-0000-0000-000000000100");
+
+    public static readonly Guid SystemId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    public static readonly Guid DefaultAdminId = Guid.Parse("00000000-0000-0000-0000-000000000002");
+
 }

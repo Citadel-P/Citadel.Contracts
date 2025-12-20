@@ -11,7 +11,7 @@ public static partial class Validators
     private const int hashIdMaxLength = 71;
     private const string hashIdRegex = "^[a-z0-9:]+$";
     private const string identifierRegex = "^[a-zA-Z0-9-_]+$";
-    public const string RegistryUrlRegex = @"^((([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)(\.([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?))*)|((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9]))(:[0-9]{1,5})?$";
+    public const string RegistryUrlRegex = @"^((([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)(\.([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?))*)|((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9]))(:[0-9]{1,5})?(\/[a-zA-Z0-9._-]+)*$";
     private const string ipRangeOrSubnetRegex = @"^(?:\d{1,3}\.){3}\d{1,3}\/(?:[0-9]|[1-2][0-9]|3[0-2])$";
     private const string ipv4GatewayAddressRegex = @"^(?:\d{1,3}\.){3}\d{1,3}$";
     private const string scheme = @"(https?:\/\/)?";
