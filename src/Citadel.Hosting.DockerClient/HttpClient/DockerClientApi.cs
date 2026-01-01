@@ -4424,8 +4424,8 @@ namespace Hosting.DockerClient
         /// <br/>
         /// <br/>- "none"      Indicates there is no healthcheck
         /// <br/>- "starting"  Starting indicates that the container is not yet ready
-        /// <br/>- "healthy"   Healthy indicates that the container is running correctly
-        /// <br/>- "unhealthy" Unhealthy indicates that the container has a problem
+        /// <br/>- "healthy"   Running indicates that the container is running correctly
+        /// <br/>- "unhealthy" Exited indicates that the container has a problem
         /// <br/>
         /// </summary>
 

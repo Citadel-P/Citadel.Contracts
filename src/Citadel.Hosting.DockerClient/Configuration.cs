@@ -36,6 +36,7 @@ public static class Configuration
             .AddSingleton<INetworkService, NetworkService>()
             .AddSingleton<IPlatformService, PlatformService>()
             .AddSingleton<IContainerService, ContainerService>()
+            .AddSingleton<IDeploymentService, DeploymentService>()
             .AddSingleton<IMonitorEventsService, MonitorEventsService>()
             .AddHostedService(sp => (MonitorEventsService)sp.GetRequiredService<IMonitorEventsService>())
             .AddSingleton<IDeploymentPlanner, DeploymentPlanner>();
