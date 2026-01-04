@@ -18,4 +18,7 @@ public record struct ContainerStatResult (
     double MemoryCache,
     double CpuUsage,
     double RxBytes,
-    double TxBytes);
+    double TxBytes)
+{
+    internal static readonly ContainerStatResult Empty = new(0, 0, 0, 0, 0, 0);
+};

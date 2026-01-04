@@ -76,49 +76,61 @@ internal class MonitorEventsService(
 
     private async Task<DaemonEventResult?> GetContainerEvent(EventMessage @event, CancellationToken cancellationToken)
     {
-        Dictionary<string, List<string>> filters = new(capacity: 1);
-        if (string.Equals(@event.Action, "kill", StringComparison.Ordinal) ||
-            string.Equals(@event.Action, "die", StringComparison.Ordinal) ||
-            @event.Action.StartsWith("exec_", StringComparison.Ordinal))
+        if (@event.Action.StartsWith("exec_", StringComparison.Ordinal))
             return null;
 
+        if (@event.Action == "destroy")
+        {
+            return new DaemonContainerResult
+            {
+                Action = "destroy",
+                ContainerId = @event.Actor.ID,
+                Container = new ContainerResult(Id: @event.Actor.ID, ContainerStat: ContainerStatResult.Empty)
+            };
+        }
+
+        // 3. Stats logic
         var containerStat = IsContainerOffline(@event.Action)
-            ? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryActive: 0, MemoryCache: 0, RxBytes: 0, TxBytes: 0)
+            ? ContainerStatResult.Empty
             : await GetContainerStats(@event.Actor.ID, cancellationToken).ConfigureAwait(false);
 
-        var container = new ContainerResult
-        (
-            Id: @event.Actor.ID, 
-            ContainerStat: containerStat
-        );
+        // 4. Fetch the container details
+        ContainerResult? container = null;
+        var filters = new Dictionary<string, List<string>> { ["id"] = [@event.Actor.ID] };
+        var filterJson = JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString);
 
-        if (@event.Action != "destroy")
+        var list = await dockerClient.ContainerList(true, null, null, filterJson, cancellationToken).ConfigureAwait(false);
+
+        if (list != null && list.Count > 0)
         {
-            filters["id"] = [@event.Actor.ID];
-            
-            var containerList = await dockerClient.ContainerList(true, null, null, JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken).ConfigureAwait(false);
-            if (containerList is List<ContainerSummary> list && list.Count > 0)
-            {
-                var containerSummary = list[0];
-                // Pause/unpause events can arrive before the state is updated, so we manually enforce the state.
-                if (@event.Action == "pause")
-                {
-                    if (containerSummary.State != ContainerSummaryState.Paused)
-                        containerSummary.State = ContainerSummaryState.Paused;
-                }
-                if (@event.Action == "unpause")
-                {
-                    containerSummary.State = ContainerSummaryState.Running;
-                }
-                container = ContainerMappers.Map(containerSummary);
-            }
+            var summary = list.ElementAt(0);
+            // Override the summary state based on the event action
+            // because the 'summary.State' is often wrong/delayed here.
+            summary.State = MapActionToState(@event.Action, summary.State ?? ContainerSummaryState.Exited);
+
+            container = ContainerMappers.Map(summary);
         }
+
+        // Fallback if list fails
+        container ??= new ContainerResult(Id: @event.Actor.ID, ContainerStat: containerStat);
 
         return new DaemonContainerResult
         {
             Action = @event.Action,
             ContainerId = @event.Actor.ID,
             Container = container
+        };
+    }
+
+    private static ContainerSummaryState MapActionToState(string action, ContainerSummaryState currentState)
+    {
+        return action switch
+        {
+            "start" or "unpause" => ContainerSummaryState.Running,
+            "stop" or "die" or "kill" => ContainerSummaryState.Exited,
+            "pause" => ContainerSummaryState.Paused,
+            "create" => ContainerSummaryState.Created,
+            _ => currentState // If we don't know the action, trust the API
         };
     }
 

@@ -195,49 +195,62 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     public async Task<Result> PatchAsync(PatchContainersCommand command, CancellationToken cancellationToken)
     {
-        return command.Action switch
-        {
-            ContainerAction.START => await Exec(Start, command.ContainerIds, cancellationToken),
-            ContainerAction.STOP => await Exec(Stop, command.ContainerIds, cancellationToken),
-            ContainerAction.PAUSE => await Exec(Pause, command.ContainerIds, cancellationToken),
-            ContainerAction.RESTART => await Exec(Restart, command.ContainerIds, cancellationToken),
-            ContainerAction.UNPAUSE => await Exec(UnPause, command.ContainerIds, cancellationToken),
-            _ => throw new NotImplementedException()
-        };
+        var results = await Exec(command.Action, command.ContainerIds, cancellationToken);
 
-        static async Task<Result> Exec(Func<string, CancellationToken, Task> action, string[] ids, CancellationToken cancellationToken)
+        // Filter for failures
+        var failures = results.Where(r => !r.IsSuccess).ToList();
+
+        if (failures.Count > 0)
+        {
+            var errorDetails = string.Join(" | ", failures.Select(f => $"{f.Id[..8]}: {f.Error}"));
+
+            // If some succeeded and some failed, you might still want to return Result.Success 
+            // but with a warning message, depending on how your 'Result' class is built.
+            // Otherwise, returning Failure with details is the safest way to alert the user.
+            return Result.Failure($"Failed ({failures.Count}/{command.ContainerIds.Length}): {errorDetails}");
+        }
+
+        return Result.Success();
+    }
+
+    private async Task<IEnumerable<OperationResult>> Exec(ContainerAction action, string[] ids, CancellationToken ct)
+    {
+        var tasks = ids.Select(async id =>
         {
             try
             {
-                var tasks = new List<Task>(ids.Length);
-                foreach (var id in ids)
+                await (action switch
                 {
-                    tasks.Add(action(id, cancellationToken));
-                }
-                await Task.WhenAll(tasks);
+                    ContainerAction.START => dockerClient.ContainerStart(id, null, ct),
 
-                return Result.Success();
+                    ContainerAction.STOP => dockerClient.ContainerStop(id, "SIGTERM", 10, ct),
+
+                    ContainerAction.PAUSE => dockerClient.ContainerPause(id, ct),
+
+                    ContainerAction.UNPAUSE => dockerClient.ContainerUnpause(id, ct),
+
+                    ContainerAction.RESTART => dockerClient.ContainerRestart(id, "SIGINT", 5, ct),
+
+                    _ => throw new NotImplementedException($"Action {action} not implemented.")
+                });
+
+                return new OperationResult(id, true, null);
             }
             catch (ApiException ex)
             {
-                return ex.ToError();
+                // Capture specific Docker API errors (e.g., "container already started")
+                return new OperationResult(id, false, ex.Message);
             }
             catch (Exception ex)
             {
-                return Result.Failure(ex.Message);
+                return new OperationResult(id, false, "Internal Error");
             }
-        }
+        });
 
-        Task Start(string id, CancellationToken cancellationToken) => dockerClient.ContainerStart(id, "_", cancellationToken);
-
-        Task Stop(string id, CancellationToken cancellationToken) => dockerClient.ContainerStop(id, "SIGTERM", 0, cancellationToken);
-
-        Task Pause(string id, CancellationToken cancellationToken) => dockerClient.ContainerPause(id, cancellationToken);
-
-        Task UnPause(string id, CancellationToken cancellationToken) => dockerClient.ContainerUnpause(id, cancellationToken);
-
-        Task Restart(string id, CancellationToken cancellationToken) => dockerClient.ContainerRestart(id, "SIGINT", 0, cancellationToken);
+        return await Task.WhenAll(tasks);
     }
+
+    private record OperationResult(string Id, bool IsSuccess, string? Error);
 
     public async Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default)
     {
@@ -343,7 +356,6 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         await foreach (var snapshot in streamUtilService.MonitorStreamForBytesAsync(streamTask, cancellationToken))
         {
             yield return snapshot;
-            await Task.Delay(50, cancellationToken);
         }
     }
 
