@@ -176,7 +176,8 @@ internal class StreamService : IStreamService
     private static byte[] CleanAndCapture(ReadOnlySequence<byte> sequence)
     {
         var array = sequence.ToArray();
-        int len = StripAnsiInPlace(array);
+        //int len = StripAnsiInPlace(array);
+        int len = array.Length;
         len = TrimLineInPlace(array.AsSpan(0, len));
         return array.AsSpan(0, len).ToArray();
     }
@@ -188,21 +189,21 @@ internal class StreamService : IStreamService
         return s[0] <= 2 && s[1] == 0 && s[2] == 0 && s[3] == 0;
     }
 
-    private static int StripAnsiInPlace(Span<byte> span)
-    {
-        int w = 0;
-        for (int r = 0; r < span.Length; r++)
-        {
-            if (span[r] == 0x1B && r + 1 < span.Length && span[r + 1] == '[')
-            {
-                int t = r + 2;
-                while (t < span.Length && ((span[t] >= '0' && span[t] <= '9') || span[t] == ';')) t++;
-                if (t < span.Length && span[t] >= 0x40 && span[t] <= 0x7E) { r = t; continue; }
-            }
-            span[w++] = span[r];
-        }
-        return w;
-    }
+    //private static int StripAnsiInPlace(Span<byte> span)
+    //{
+    //    int w = 0;
+    //    for (int r = 0; r < span.Length; r++)
+    //    {
+    //        if (span[r] == 0x1B && r + 1 < span.Length && span[r + 1] == '[')
+    //        {
+    //            int t = r + 2;
+    //            while (t < span.Length && ((span[t] >= '0' && span[t] <= '9') || span[t] == ';')) t++;
+    //            if (t < span.Length && span[t] >= 0x40 && span[t] <= 0x7E) { r = t; continue; }
+    //        }
+    //        span[w++] = span[r];
+    //    }
+    //    return w;
+    //}
 
     private static int TrimLineInPlace(Span<byte> span)
     {

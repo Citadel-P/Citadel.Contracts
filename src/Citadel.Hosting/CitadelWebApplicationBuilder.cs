@@ -1,6 +1,4 @@
-﻿using System.Reflection;
-using System.Text.Json.Serialization;
-using Hosting.Common.Converters;
+﻿using Hosting.Common.Converters;
 using Hosting.Middlewares;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -8,8 +6,13 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
+using Serilog.Core;
 using Serilog.Events;
+using Serilog.Formatting;
 using Serilog.Formatting.Compact;
+using Serilog.Sinks.SystemConsole.Themes;
+using System.Reflection;
+using System.Text.Json.Serialization;
 
 namespace Hosting;
 
@@ -64,15 +67,19 @@ public static class CitadelWebApplicationBuilder
 
     internal static WebApplicationBuilder WithSerilog(this WebApplicationBuilder builder)
     {
-        var logLevel = builder.Environment.IsDevelopment() ? LogEventLevel.Information : LogEventLevel.Warning;
+        var enableAnsi = Environment.GetEnvironmentVariable("CITADEL_LOG_COLORS") == "true";
 
         LoggerConfiguration Configure(LoggerConfiguration config) =>
-            config.MinimumLevel.Is(logLevel)
-                  .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-                  .MinimumLevel.Override("System", LogEventLevel.Warning)
-                  .MinimumLevel.Override("Serilog", LogEventLevel.Warning)
-                  .MinimumLevel.Override("Refit", LogEventLevel.Warning)
-                  .WriteTo.Console(new CompactJsonFormatter());
+            config
+                .MinimumLevel.Is(LogEventLevel.Information)
+                .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+                .MinimumLevel.Override("System", LogEventLevel.Warning)
+                .MinimumLevel.Override("Serilog", LogEventLevel.Warning)
+                .MinimumLevel.Override("Refit", LogEventLevel.Warning)
+                 .WriteTo.Async(wt => wt.Console(
+                     theme: AnsiConsoleTheme.Sixteen,
+                     applyThemeToRedirectedOutput: enableAnsi)
+                 );
 
         // Early static logger for startup logs
         Log.Logger = Configure(new LoggerConfiguration()).CreateLogger();
@@ -85,6 +92,7 @@ public static class CitadelWebApplicationBuilder
 
         return builder;
     }
+
 }
 
 public class CitadelWebApplicationOptions
