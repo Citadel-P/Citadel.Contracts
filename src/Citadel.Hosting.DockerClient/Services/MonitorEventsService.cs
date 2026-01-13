@@ -17,6 +17,9 @@ public interface IMonitorEventsService
 
 internal class MonitorEventsService(
     IDockerClient dockerClient,
+    IImageService imageService,
+    IVolumeService volumeService,
+    INetworkService networkService,
     IContainerService containerService,
     IStreamService streamUtilService) : IMonitorEventsService, IHostedService
 {
@@ -70,6 +73,8 @@ internal class MonitorEventsService(
         {
             EventMessageType.Container => await GetContainerEvent(message, cancellationToken),
             EventMessageType.Image => await GetImageEvent(message, cancellationToken),
+            EventMessageType.Volume => await GetVolumeEvent(message, cancellationToken),
+            EventMessageType.Network => await GetNetworkEvent(message, cancellationToken),
             _ => null,
         };
     }
@@ -89,12 +94,10 @@ internal class MonitorEventsService(
             };
         }
 
-        // 3. Stats logic
         var containerStat = IsContainerOffline(@event.Action)
             ? ContainerStatResult.Empty
             : await GetContainerStats(@event.Actor.ID, cancellationToken).ConfigureAwait(false);
 
-        // 4. Fetch the container details
         ContainerResult? container = null;
         var filters = new Dictionary<string, List<string>> { ["id"] = [@event.Actor.ID] };
         var filterJson = JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString);
@@ -104,8 +107,6 @@ internal class MonitorEventsService(
         if (list != null && list.Count > 0)
         {
             var summary = list.ElementAt(0);
-            // Override the summary state based on the event action
-            // because the 'summary.State' is often wrong/delayed here.
             summary.State = MapActionToState(@event.Action, summary.State ?? ContainerSummaryState.Exited);
 
             container = ContainerMappers.Map(summary);
@@ -120,24 +121,6 @@ internal class MonitorEventsService(
             ContainerId = @event.Actor.ID,
             Container = container
         };
-    }
-
-    private static ContainerSummaryState MapActionToState(string action, ContainerSummaryState currentState)
-    {
-        return action switch
-        {
-            "start" or "unpause" => ContainerSummaryState.Running,
-            "stop" or "die" or "kill" => ContainerSummaryState.Exited,
-            "pause" => ContainerSummaryState.Paused,
-            "create" => ContainerSummaryState.Created,
-            _ => currentState // If we don't know the action, trust the API
-        };
-    }
-
-    private async Task<ContainerStatResult> GetContainerStats(string containerId, CancellationToken cancellationToken)
-    {
-        var containerStat = await containerService.GetStats(containerId, cancellationToken);
-        return containerStat ?? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryCache: 0, MemoryActive: 0, RxBytes: 0, TxBytes: 0 );
     }
 
     private async Task<DaemonEventResult?> GetImageEvent(EventMessage @event, CancellationToken cancellationToken)
@@ -157,20 +140,100 @@ internal class MonitorEventsService(
             };
         }
 
+        if (@event.Action == "create" || @event.Action == "pull")
+        {
+            var imageResult = await imageService.GetAsync(@event.Actor.ID, cancellationToken);
+            if (!imageResult.IsSuccess(out var image))
+            {
+                return null;
+            }
+
+            return new DaemonImageResult
+            {
+                Action = @event.Action,
+                ImageId = @event.Actor.ID,
+                Image = image.Map()
+            };
+        }
         return null;
+    }
 
-        //var imageResult = await imageService.GetAsync(@event.Actor.ID, cancellationToken);
-        //if (!imageResult.IsSuccess(out var image))
-        //{
-        //    return null;
-        //}
+    private async Task<DaemonEventResult?> GetVolumeEvent(EventMessage @event, CancellationToken cancellationToken)
+    {
+        if (@event.Action == "destroy")
+        {
+            return new DaemonVolumeResult
+            {
+                Action = @event.Action,
+                VolumeId = @event.Actor.ID,
+                Volume = null
+            };
+        }
 
-        //return new DaemonImageResult
-        //{
-        //    Action = @event.Action,
-        //    ImageId = @event.Actor.ID,
-        //    Image = image.Map()
-        //};
+        if (@event.Action == "create")
+        {
+            var volumeResult = await volumeService.GetAsync(@event.Actor.ID, cancellationToken);
+            if (!volumeResult.IsSuccess(out var volume))
+            {
+                return null;
+            }
+
+            return new DaemonVolumeResult
+            {
+                Action = @event.Action,
+                VolumeId = @event.Actor.ID,
+                Volume = volume
+            };
+        }
+        return null;
+    }
+
+    private async Task<DaemonEventResult?> GetNetworkEvent(EventMessage @event, CancellationToken cancellationToken)
+    {
+        if (@event.Action == "destroy")
+        {
+            return new DaemonNetworkResult
+            {
+                Action = @event.Action,
+                NetworkId = @event.Actor.ID,
+                Network = null
+            };
+        }
+
+        if (@event.Action == "create")
+        {
+            var networkResult = await networkService.GetAsync(@event.Actor.ID, cancellationToken);
+            if (!networkResult.IsSuccess(out var network))
+            {
+                return null;
+            }
+
+            return new DaemonNetworkResult
+            {
+                Action = @event.Action,
+                NetworkId = @event.Actor.ID,
+                Network = network
+            };
+        }
+        return null;
+    }
+
+    private static ContainerSummaryState MapActionToState(string action, ContainerSummaryState currentState)
+    {
+        return action switch
+        {
+            "start" or "unpause" => ContainerSummaryState.Running,
+            "stop" or "die" or "kill" => ContainerSummaryState.Exited,
+            "pause" => ContainerSummaryState.Paused,
+            "create" => ContainerSummaryState.Created,
+            _ => currentState // If we don't know the action, trust the API
+        };
+    }
+
+    private async Task<ContainerStatResult> GetContainerStats(string containerId, CancellationToken cancellationToken)
+    {
+        var containerStat = await containerService.GetStats(containerId, cancellationToken);
+        return containerStat ?? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryCache: 0, MemoryActive: 0, RxBytes: 0, TxBytes: 0);
     }
 
     private static bool IsImageLifeCycleChanged(string action) => action switch

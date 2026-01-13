@@ -1,16 +1,17 @@
-﻿using System.Text.Json;
-using Hosting.Common.ErrorTypes;
+﻿using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Networks;
 using Hosting.DockerClient.Serializer;
 using LightResults;
 using Refit;
+using System.Text.Json;
 
 namespace Hosting.DockerClient.Services;
 
 public interface INetworkService
 {
+    Task<Result<NetworkResult>> GetAsync(string networkId, CancellationToken cancellationToken);
     Task<Result<IEnumerable<NetworkResult>>> ListAsync(ListNetworksCommand command, CancellationToken cancellationToken);
     Task<Result<CreateNetworkResult>> CreateAsync(CreateNetworkCommand command, CancellationToken cancellationToken);
     Task<Result<InspectNetworkResult>> InspectAsync(string id, CancellationToken cancellationToken);
@@ -19,6 +20,38 @@ public interface INetworkService
 
 internal class NetworkService(IDockerClient dockerClient) : INetworkService
 {
+
+    public async Task<Result<NetworkResult>> GetAsync(string networkId, CancellationToken cancellationToken)
+    {
+        var network = (await GetNetworks(new ListNetworksCommand() { Id = networkId }, cancellationToken)).FirstOrDefault();
+        if (network == null)
+        {
+            return Result.Failure<NetworkResult>(new NotFoundError($"Network with ID {networkId} not found."));
+        }
+
+        return network.Map();
+    }
+
+    public async Task<Result<IEnumerable<NetworkResult>>> ListAsync(ListNetworksCommand command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var networks = await GetNetworks(command, cancellationToken);
+            var mappedNetworks = networks.Map().OrderByDescending(c => c.CreatedAt).ToArray();
+
+            await UpdateNetworkUsageStatus(mappedNetworks, cancellationToken);
+            return mappedNetworks;
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<IEnumerable<NetworkResult>>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<IEnumerable<NetworkResult>>(ex.Message);
+        }
+    }
+
     public async Task<Result<CreateNetworkResult>> CreateAsync(CreateNetworkCommand command, CancellationToken cancellationToken)
     {
         try
@@ -64,26 +97,6 @@ internal class NetworkService(IDockerClient dockerClient) : INetworkService
         catch (Exception ex)
         {
             return Result.Failure<CreateNetworkResult>(new InternalServerError(ex.Message));
-        }
-    }
-
-    public async Task<Result<IEnumerable<NetworkResult>>> ListAsync(ListNetworksCommand command, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var networks = await GetNetworks(command, cancellationToken);
-            var mappedNetworks = networks.Map().OrderByDescending(c => c.CreatedAt).ToArray();
-
-            await UpdateNetworkUsageStatus(mappedNetworks, cancellationToken);
-            return mappedNetworks;
-        }
-        catch (ApiException ex)
-        {
-            return ex.ToError<IEnumerable<NetworkResult>>();
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure<IEnumerable<NetworkResult>>(ex.Message);
         }
     }
 

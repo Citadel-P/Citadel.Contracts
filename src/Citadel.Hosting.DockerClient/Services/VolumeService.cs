@@ -1,17 +1,17 @@
-﻿using System.Text.Json;
+﻿using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
-using Hosting.DockerClient.Models.Images;
 using Hosting.DockerClient.Models.Volumes;
 using Hosting.DockerClient.Serializer;
 using LightResults;
 using Refit;
-using static System.Net.Mime.MediaTypeNames;
+using System.Text.Json;
 
 namespace Hosting.DockerClient.Services;
 
 public interface IVolumeService
 {
+    Task<Result<VolumeResult>> GetAsync(string volumeId, CancellationToken cancellationToken);
     Task<Result<ListVolumesResult>> ListAsync(ListVolumesCommand command, CancellationToken cancellationToken);
     Task<Result<VolumeResult>> CreateAsync(CreateVolumeCommand command, CancellationToken cancellationToken);
     Task<Result<VolumeResult>> InspectAsync(string name, CancellationToken cancellationToken);
@@ -20,6 +20,37 @@ public interface IVolumeService
 
 internal class VolumeService(IDockerClient dockerClient) : IVolumeService
 {
+    public async Task<Result<VolumeResult>> GetAsync(string volumeId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var filters = new Dictionary<string, List<string>>()
+            {
+                ["name"] = [volumeId]
+            };
+
+            var volume = (await dockerClient.VolumeList(JsonSerializer.Serialize(filters, FilterJsonContext.Default.DictionaryStringListString), cancellationToken: cancellationToken)).Volumes.FirstOrDefault();
+            var dataUsage = await dockerClient.SystemDataUsage([Anonymous.Volume], cancellationToken);
+
+            var v = dataUsage.Volumes.FirstOrDefault(s => s.Name == volumeId);
+
+            if (volume == null)
+            {
+                return Result.Failure<VolumeResult>(new NotFoundError($"Volume with ID {volumeId} not found."));
+            }
+
+            return volume.Map(dataUsage.Volumes.FirstOrDefault(s => s.Name == volumeId)?.UsageData);
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<VolumeResult>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<VolumeResult>(new InternalServerError(ex.Message));
+        }
+    }
+
     public async Task<Result<ListVolumesResult>> ListAsync(ListVolumesCommand command, CancellationToken cancellationToken)
     {
         try
@@ -186,5 +217,4 @@ internal class VolumeService(IDockerClient dockerClient) : IVolumeService
         var response = await dockerClient.VolumeList(searchQuery, cancellationToken);
         return response.Volumes;
     }
-
 }
