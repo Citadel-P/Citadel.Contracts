@@ -1,8 +1,9 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
-import "Common/container_model.proto";
-package citadel.agent.containers.v1;
+import "shared_models.proto";
+
+package citadel.containers.v1;
 
 service ContainerService {
   rpc List (ListContainersRequest) returns (ListContainersResponse);
@@ -12,12 +13,12 @@ service ContainerService {
   rpc Unpause (ContainerIds) returns (google.protobuf.Empty);
   rpc Restart (ContainerIds) returns (google.protobuf.Empty);
   rpc Delete (DeleteContainerRequest) returns (google.protobuf.Empty);
-  rpc Inspect (InspectContainerRequest) returns (citadel.agent.common.v1.InspectContainerResponse);
+  rpc Inspect (InspectContainerRequest) returns (citadel.shared_models.v1.InspectContainerResponse);
   rpc Create (CreateContainerRequest) returns (CreateContainerResponse);
 
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
   rpc StreamContainersStats (StreamContainersStatsRequest) returns (stream ContainersStatsResponse);
-  rpc StreamContainerStats (StreamContainerStatsRequest) returns (stream citadel.agent.common.v1.ContainerMessage);
+  rpc StreamContainerStats (StreamContainerStatsRequest) returns (stream citadel.shared_models.v1.ContainerMessage);
 }
 
 message ListContainersRequest {
@@ -41,7 +42,7 @@ message StreamContainerStatsRequest {
 }
 
 message ContainersStatsResponse {
-    map<string, citadel.agent.common.v1.ContainerStatMessage> containers = 1;
+    map<string, citadel.shared_models.v1.ContainerStatMessage> containers = 1;
 }
 
 message InspectContainerRequest {
@@ -75,7 +76,7 @@ enum RequestedLogAction {
 }
 
 message ListContainersResponse {
-    map<string, citadel.agent.common.v1.ContainerMessage> containers = 1;
+    map<string, citadel.shared_models.v1.ContainerMessage> containers = 1;
 }
 
 message DeleteContainerRequest {
@@ -100,7 +101,7 @@ message CreateContainerRequest {
     repeated string EnvVars = 12;
     repeated string Ports = 13;
     repeated string Volumes = 14;
-    map<string, citadel.agent.common.v1.EndpointSettings> Networks = 15;
+    map<string, citadel.shared_models.v1.EndpointSettings> Networks = 15;
     repeated string EntryPoint = 16;
     repeated string Command = 17;
 }

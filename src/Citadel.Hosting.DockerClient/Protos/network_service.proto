@@ -1,8 +1,9 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
+import "shared_models.proto";
 
-package citadel.agent.networks.v1;
+package citadel.networks.v1;
 
 service NetworkService {
 	rpc List (ListNetworksRequest) returns (ListNetworksResponse);
@@ -20,43 +21,15 @@ message CreateNetworkRequest {
 	google.protobuf.BoolValue ingress = 6;
 	google.protobuf.BoolValue configOnly = 7;
 	ConfigFromMessage configFrom = 8;
-	IPAMMessage ipam = 9;
+	citadel.shared_models.v1.IPAMMessage ipam = 9;
 	google.protobuf.BoolValue enableIPv6 = 10;
 	google.protobuf.BoolValue enableIPv4 = 11;
 	map<string, string> options = 12;
 	map<string, string> labels = 13;
 }
 
-message Network {
-	string name = 1;
-	string id = 2;
-	string created = 3;
-	string driver = 4;
-	string scope = 5;
-	bool enableIPv4 = 6;
-	bool enableIPv6 = 7;
-	bool internal = 8;
-	bool attachable = 9;
-	bool ingress = 10;
-	bool configOnly = 11;
-	bool inUse = 12;
-	google.protobuf.StringValue configFrom = 13;
-	IPAMMessage ipam = 14;
-	map<string, string> options = 15;
-	map<string, string> labels = 16;
-}
 message ConfigFromMessage {
 	string network = 1;
-}
-message IPAMMessage {
-	google.protobuf.StringValue driver = 1;
-	repeated IPAMConfigMessage config = 2;
-	map<string, string> options = 3;
-}
-message IPAMConfigMessage {
-	google.protobuf.StringValue subnet = 1;
-	google.protobuf.StringValue ipRange = 2;
-	google.protobuf.StringValue gateway = 3;
 }
 message CreateNetworkResponse {
 	string id = 1;
@@ -70,7 +43,7 @@ message ListNetworksRequest {
 }
 
 message ListNetworksResponse {
-	repeated Network networks = 1;
+	repeated citadel.shared_models.v1.Network networks = 1;
 }
 
 message DeleteNetworkRequest {
@@ -97,7 +70,7 @@ message InspectNetworkResponse {
 	bool ingress = 10;
 	bool configOnly = 11;
 	google.protobuf.StringValue configFrom = 12;
-	IPAMMessage ipam = 13;
+	citadel.shared_models.v1.IPAMMessage ipam = 13;
 	map<string, string> options = 14;
 	map<string, string> labels = 15;
 	map<string, NetworkContainerMessage> containers = 16;

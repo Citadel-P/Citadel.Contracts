@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Mvc.Rendering;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Pipelines;
@@ -43,6 +42,7 @@ internal class StreamService : IStreamService
             yield return Encoding.UTF8.GetString(bytes.Span);
         }
     }
+
     public async IAsyncEnumerable<T> MonitorStreamForMessagesAsync<T>(Task<Stream> streamTask, JsonTypeInfo<T> jsonTypeInfo, [EnumeratorCancellation] CancellationToken ct) where T : class
     {
         using var stream = await streamTask.ConfigureAwait(false);

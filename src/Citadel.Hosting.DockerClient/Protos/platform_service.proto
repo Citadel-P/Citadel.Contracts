@@ -1,14 +1,12 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
-import "Common/platform_model.proto";
-import "Common/container_model.proto";
-import "Common/image_model.proto";
+import "shared_models.proto";
 
-package citadel.agent.platforms.v1;
+package citadel.platforms.v1;
 
 service PlatformService {
-    rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.agent.common.v1.PlatformInfoResponse);
+    rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.shared_models.v1.PlatformInfoResponse);
     rpc CheckHealth (google.protobuf.Empty) returns (CheckHealthResponse);
 
     rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsResponse);
@@ -33,24 +31,36 @@ message PlatformStatsResponse {
     sint64 imageCount = 7;
     sint64 memTotal = 8;
     sint64 cpuCount = 9;
-	citadel.agent.common.v1.PlatformStatMessage stat = 10;
+	citadel.shared_models.v1.PlatformStatMessage stat = 10;
 }
 
 message DaemonEventResponse {
     oneof kind {
         DaemonContainerEventResponse daemonContainerEventResponse = 1;
         DaemonImageEventResponse daemonImageEventResponse = 2;
+        DaemonVolumeEventResponse daemonVolumeEventResponse = 3;
+        DaemonNetworkEventResponse daemonNetworkEventResponse = 4;
       }
 }
 message DaemonContainerEventResponse {
     string action = 1; 
     string containerId = 2;
-    citadel.agent.common.v1.ContainerMessage container = 3;
+    citadel.shared_models.v1.ContainerMessage container = 3;
 }
 message DaemonImageEventResponse {
     string action = 1; 
     string imageId = 2;
-    citadel.agent.common.v1.ImageReply image = 3;
+    citadel.shared_models.v1.ImageReply image = 3;
+}
+message DaemonVolumeEventResponse {
+    string action = 1; 
+    string volumeId = 2;
+    citadel.shared_models.v1.VolumeResponse volume = 3;
+}
+message DaemonNetworkEventResponse {
+    string action = 1; 
+    string networkId = 2;
+    citadel.shared_models.v1.Network network = 3;
 }
 
 enum EventMessageType {

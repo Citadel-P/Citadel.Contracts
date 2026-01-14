@@ -1,8 +1,9 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 
-package citadel.agent.common.v1;
+package citadel.shared_models.v1;
 
+//------------------------------containers------------------------------
 message ContainerMessage {
 	string id = 1;
     string image = 2; 
@@ -271,4 +272,209 @@ enum ContainerStateType {
     Exited = 5;
     Removing = 6;
     Dead = 7;
+}
+
+//------------------------------volumes.proto------------------------------
+message VolumeResponse {
+  string name = 1;
+  string driver = 2;
+  map<string, string> labels = 3;
+  map<string, string> options = 4;
+  string mountpoint = 5;
+  string createdAt = 6;
+  map<string, string> status = 7;
+  string scope = 8;
+  ClusterVolumeMessage clusterVolume = 9;
+  UsageDataMessage usageData = 10;
+  bool inUse = 11;
+  repeated ContainerVolumeResult containers = 12;
+}
+
+message UsageDataMessage {
+    google.protobuf.Int64Value size = 1;
+    google.protobuf.Int64Value refCount = 2;
+
+}
+
+message ClusterVolumeMessage {
+    string id = 1;
+    VolumVersionMessage version = 2;
+    string createdAt = 3;
+    string updatedAt = 4;
+    VolumeSpecMessage spec = 5;
+    ClusterVolumeInfoMessage info = 6;
+    repeated PublishStatusMessage publishStatus = 7;
+}
+
+message ContainerVolumeResult {
+	string id = 1; 
+    string name = 2;
+    string image = 3;
+    string imageId = 4;
+    ContainerStateType state = 5;
+    map<string, string> networks= 6;
+    map<string, HostPortBindingList> ports= 7;
+}
+
+
+message VolumVersionMessage {
+      google.protobuf.Int64Value index = 1;
+}
+
+
+message VolumeSpecMessage {
+      string group = 1;
+      VolumeAccessModeMessage accessMode = 2;
+}
+
+
+message VolumeAccessModeMessage {
+    VolumeScopeType scope = 1;
+    VolumeSharingType sharing = 2;
+    repeated VolumeSecretMessage secrets = 3;
+    VolumeCapacityRange capacityRange = 4;
+    string availability = 5;
+}
+
+
+message VolumeSecretMessage {
+    string key = 1;
+    string secret = 2;
+}
+
+
+enum VolumeScopeType {
+    single = 0;
+    multi = 1;
+}
+enum VolumeSharingType {
+    NONE = 0;
+    readonly = 1;
+    onewriter = 2;
+    all = 3;
+}
+
+ message VolumeCapacityRange {
+    google.protobuf.Int64Value requiredBytes = 1;
+    google.protobuf.Int64Value limitBytes = 2;
+}
+
+
+message ClusterVolumeInfoMessage {
+    google.protobuf.Int64Value capacityBytes = 1;
+    map<string, string> volumeContext = 2;
+    string volumeID = 3;
+    repeated TopologyEntryMessage accessibleTopology = 4;
+}
+
+message TopologyEntryMessage {
+    map<string, string> labels = 1;
+
+}
+
+
+message PublishStatusMessage {
+    string nodeID = 1;
+    string state = 2;
+    map<string, string> publishContext = 3;
+}
+
+//------------------------------Images ------------------------------
+
+message ListImageResponse {
+	repeated ImageReply images = 1;
+}
+message ImageReply {
+	string id = 1;
+	string parentId = 2;
+	repeated string repoTags = 3;
+	repeated string repoDigests = 4;
+	int64 created = 5;
+	double size = 6;
+	int64 sharedSize = 7;
+	double virtualSize = 8;
+	int32 containers = 9;
+	map<string, string> Labels = 10;
+}
+//------------------------------Networks------------------------------
+message Network {
+	string name = 1;
+	string id = 2;
+	string created = 3;
+	string driver = 4;
+	string scope = 5;
+	bool enableIPv4 = 6;
+	bool enableIPv6 = 7;
+	bool internal = 8;
+	bool attachable = 9;
+	bool ingress = 10;
+	bool configOnly = 11;
+	bool inUse = 12;
+	google.protobuf.StringValue configFrom = 13;
+	IPAMMessage ipam = 14;
+	map<string, string> options = 15;
+	map<string, string> labels = 16;
+}
+
+
+message IPAMMessage {
+	google.protobuf.StringValue driver = 1;
+	repeated IPAMConfigMessage config = 2;
+	map<string, string> options = 3;
+}
+
+
+message IPAMConfigMessage {
+	google.protobuf.StringValue subnet = 1;
+	google.protobuf.StringValue ipRange = 2;
+	google.protobuf.StringValue gateway = 3;
+}
+
+
+/*------------------------------Platforms------------------------------*/
+
+message PlatformInfoResponse {
+    string id = 1;
+    sint64 created = 2; 
+    int32 networkCount = 3; 
+    int32 volumeCount = 4;
+    string agentVersion = 5;
+    sint64 imageCount = 6;
+    string driver = 7;
+    string operatingSystem = 8; 
+    string osVersion = 9;
+    string osType = 10;
+    string architecture = 11; 
+    sint64 cpuCount = 12;
+    sint64 memTotal = 13;
+    string serverVersion = 14; 
+    SwarmInfoMessage swarmInfo = 15;
+    PlatformStatMessage platformStat = 16;
+}
+
+message SwarmInfoMessage {
+    string nodeID = 1;
+    string nodeAddr = 2;
+    string localNodeState = 3;
+    bool controlAvailable = 4;
+    string error = 5;
+    repeated SwarmPeerMessage remoteManagers = 6;
+    sint64 nodes = 7;
+    sint64 managers = 8;
+}
+
+message SwarmPeerMessage {
+    string nodeID = 1;
+    string addr = 2;
+}
+
+message PlatformStatMessage {
+    double memoryUsage = 1;
+    double cpuUsage = 2;
+    double rxBytes = 3;
+    double txBytes = 4;
+    int32 containerCount = 5;
+    int32 containersRunning= 6;
+    int32 containersPaused = 7;
+    int32 containersStopped = 8;
 }

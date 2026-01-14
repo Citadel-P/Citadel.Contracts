@@ -1,14 +1,14 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/empty.proto";
-import "Common/container_model.proto";
+import "shared_models.proto";
 
-package citadel.agent.volumes.v1;
+package citadel.volumes.v1;
 
 service VolumeService {
   rpc List (ListVolumesRequest) returns (ListVolumesResponse);
-  rpc Inspect (InspectVolumeRequest) returns (VolumeResponse);
-  rpc Create (CreateVolumeRequest) returns (VolumeResponse);
+  rpc Inspect (InspectVolumeRequest) returns (citadel.shared_models.v1.VolumeResponse);
+  rpc Create (CreateVolumeRequest) returns (citadel.shared_models.v1.VolumeResponse);
   rpc Remove (RemoveVolumeRequest) returns (RemoveVolumeResponse);
 }
 message ListVolumesRequest {
@@ -17,7 +17,7 @@ message ListVolumesRequest {
   google.protobuf.StringValue name = 3;
 }
 message ListVolumesResponse {
-  repeated VolumeResponse volumes = 1;
+  repeated citadel.shared_models.v1.VolumeResponse volumes = 1;
 }
 
 message InspectVolumeRequest {
@@ -39,90 +39,3 @@ message RemoveVolumeRequest {
 message RemoveVolumeResponse {
 }
 
-message VolumeResponse {
-  string name = 1;
-  string driver = 2;
-  map<string, string> labels = 3;
-  map<string, string> options = 4;
-  string mountpoint = 5;
-  string createdAt = 6;
-  map<string, string> status = 7;
-  string scope = 8;
-  ClusterVolumeMessage clusterVolume = 9;
-  UsageDataMessage usageData = 10;
-  bool inUse = 11;
-  repeated ContainerVolumeResult containers = 12;
-}
-
-message ContainerVolumeResult {
-	string id = 1; 
-    string name = 2;
-    string image = 3;
-    string imageId = 4;
-    citadel.agent.common.v1.ContainerStateType state = 5;
-    map<string, string> networks= 6;
-    map<string, citadel.agent.common.v1.HostPortBindingList> ports= 7;
-}
-
-message UsageDataMessage {
-    google.protobuf.Int64Value size = 1;
-    google.protobuf.Int64Value refCount = 2;
-
-}
-message VolumVersionMessage {
-      google.protobuf.Int64Value index = 1;
-}
-message VolumeSpecMessage {
-      string group = 1;
-      VolumeAccessModeMessage accessMode = 2;
-}
-enum VolumeScopeType {
-    single = 0;
-    multi = 1;
-}
-enum VolumeSharingType {
-    NONE = 0;
-    readonly = 1;
-    onewriter = 2;
-    all = 3;
-}
-message VolumeSecretMessage {
-    string key = 1;
-    string secret = 2;
-}
-
- message VolumeCapacityRange {
-    google.protobuf.Int64Value requiredBytes = 1;
-    google.protobuf.Int64Value limitBytes = 2;
-}
-message VolumeAccessModeMessage {
-    VolumeScopeType scope = 1;
-    VolumeSharingType sharing = 2;
-    repeated VolumeSecretMessage secrets = 3;
-    VolumeCapacityRange capacityRange = 4;
-    string availability = 5;
-}
-message ClusterVolumeInfoMessage {
-    google.protobuf.Int64Value capacityBytes = 1;
-    map<string, string> volumeContext = 2;
-    string volumeID = 3;
-    repeated TopologyEntryMessage accessibleTopology = 4;
-}
-message TopologyEntryMessage {
-    map<string, string> labels = 1;
-
-}
-message PublishStatusMessage {
-    string nodeID = 1;
-    string state = 2;
-    map<string, string> publishContext = 3;
-}
-message ClusterVolumeMessage {
-    string id = 1;
-    VolumVersionMessage version = 2;
-    string createdAt = 3;
-    string updatedAt = 4;
-    VolumeSpecMessage spec = 5;
-    ClusterVolumeInfoMessage info = 6;
-    repeated PublishStatusMessage publishStatus = 7;
-}

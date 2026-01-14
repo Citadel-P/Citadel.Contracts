@@ -1,13 +1,12 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
-import "Common/container_model.proto";
-import "Common/image_model.proto";
+import "shared_models.proto";
 
-package citadel.agent.images.v1;
+package citadel.images.v1;
 
 service ImageService {
-	rpc Get(GetImageRequest) returns (citadel.agent.common.v1.ImageReply);
-	rpc List (ListImagesRequest) returns (citadel.agent.common.v1.ListImageResponse);
+	rpc Get(GetImageRequest) returns (citadel.shared_models.v1.ImageReply);
+	rpc List (ListImagesRequest) returns (citadel.shared_models.v1.ListImageResponse);
 	rpc Delete (DeleteImageRequest) returns (DeleteImageResponse);
 	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
 	rpc History (HistoryImageRequest) returns(HistoryImageResponse);
@@ -111,10 +110,10 @@ message InspectImageResponse {
 message ContainerImageResult {
 	string id = 1; 
     string name = 2;
-    citadel.agent.common.v1.ContainerStateType state = 3;
+    citadel.shared_models.v1.ContainerStateType state = 3;
     repeated string volumes= 4;
     map<string, string> networks= 5;
-    map<string, citadel.agent.common.v1.HostPortBindingList> ports= 6;
+    map<string, citadel.shared_models.v1.HostPortBindingList> ports= 6;
 }
 
 message HistoryImageResult {
