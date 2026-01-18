@@ -233,7 +233,7 @@ internal class MonitorEventsService(
     private async Task<ContainerStatResult> GetContainerStats(string containerId, CancellationToken cancellationToken)
     {
         var containerStat = await containerService.GetStats(containerId, cancellationToken);
-        return containerStat ?? new ContainerStatResult(CpuUsage: 0, MemoryLimit: 0, MemoryCache: 0, MemoryActive: 0, RxBytes: 0, TxBytes: 0);
+        return containerStat ?? ContainerStatResult.Empty;
     }
 
     private static bool IsImageLifeCycleChanged(string action) => action switch

@@ -40,6 +40,10 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                 async ct =>
                 {
                     var response = await dockerClient.ContainerStats(containerId, false, false, ct).ConfigureAwait(false);
+                    if (response != null)
+                    {
+                        return ContainerStatResult.Empty;
+                    }
 
                     var memoryActive = GetMemoryValue(response, "rss");
                     var memoryCache = GetMemoryValue(response, "cache");

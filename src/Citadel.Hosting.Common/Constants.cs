@@ -7,6 +7,8 @@ public static class Constants
     public static class WellKnownSignalRGroups
     {
         public static string PlatformsGroup => "platforms";
+        public static string DeploymentsGroup => "deployments";
+        public static string DeploymentGroup(Guid deploymentId) => $"deployment:{deploymentId}";
         public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon:{platformId}";
         public static string ContainerInfoGroup(string containerId) => $"container-info:{containerId}";
         public static string ContainerLogGroup(string containerId) => $"container-log:{containerId}";
