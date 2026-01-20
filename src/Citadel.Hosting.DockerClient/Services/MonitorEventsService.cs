@@ -17,6 +17,7 @@ public interface IMonitorEventsService
 
 internal class MonitorEventsService(
     IDockerClient dockerClient,
+    ICacheService cacheService,
     IImageService imageService,
     IVolumeService volumeService,
     INetworkService networkService,
@@ -86,6 +87,7 @@ internal class MonitorEventsService(
 
         if (@event.Action == "destroy")
         {
+            cacheService.Remove(@event.Actor.ID);
             return new DaemonContainerResult
             {
                 Action = "destroy",

@@ -1,44 +1,71 @@
 ﻿using Microsoft.Extensions.Caching.Memory;
+using System.Collections.Concurrent;
 
 namespace Hosting.DockerClient.Services;
 
 public interface ICacheService
 {
-    string DaemonIdKey { get; }
-
-    ValueTask<string> GetDaemonId(CancellationToken cancelationToken = default);
-    ValueTask<T?> GetOrCreateContainerStats<T>(string key,Func<CancellationToken, Task<T>> factory,
-        TimeSpan ttl,CancellationToken cancellationToken = default);
+    ValueTask<T?> GetOrCreate<T>(string key,Func<CancellationToken, Task<T?>> factory,TimeSpan ttl,
+        CancellationToken cancellationToken = default);
+    void Remove(string key);
 }
 
-internal class CacheService(IMemoryCache memoryCache, IDockerClient dockerClient) : ICacheService
+internal class CacheService(IMemoryCache memoryCache) : ICacheService, IDisposable
 {
-    public string DaemonIdKey => "DaemonId";
+    private readonly SemaphoreSlim daemonLock = new(1, 1);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> locks = new();
 
-    public async ValueTask<string> GetDaemonId(CancellationToken cancellationToken = default)
-    {
-        if (!memoryCache.TryGetValue(DaemonIdKey, out string? daemonId))
-        {
-            var sysInfo = await dockerClient.SystemInfo(cancellationToken);
-            memoryCache.Set(DaemonIdKey, sysInfo.ID);
-            return sysInfo.ID;
-        }
-
-        return daemonId ?? throw new ArgumentNullException(nameof(daemonId));
-    }
-
-    public async ValueTask<T?> GetOrCreateContainerStats<T>(string key,Func<CancellationToken, Task<T>> factory,
-        TimeSpan ttl, CancellationToken cancellationToken = default)
+    public async ValueTask<T?> GetOrCreate<T>(string key, Func<CancellationToken, Task<T?>> factory, TimeSpan ttl,
+       CancellationToken cancellationToken = default)
     {
         if (memoryCache.TryGetValue<T>(key, out var cached))
-        {
             return cached;
+
+        var sem = locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+
+        await sem.WaitAsync(cancellationToken);
+        try
+        {
+            if (memoryCache.TryGetValue<T>(key, out var doubleChecked))
+                return doubleChecked;
+
+            var value = await factory(cancellationToken).ConfigureAwait(false);
+
+            if (value != null)
+            {
+                memoryCache.Set(
+                    key,
+                    value,
+                    new MemoryCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = ttl,
+                        Priority = CacheItemPriority.Low
+                    });
+            }
+
+            return value;
         }
+        finally
+        {
+            sem.Release();
+        }
+    }
 
-        var value = await factory(cancellationToken).ConfigureAwait(false);
+    public void Remove(string key)
+    {
+        memoryCache.Remove(key);
 
-        memoryCache.Set(key, value, ttl);
+        if (locks.TryRemove(key, out var sem))
+            sem.Dispose();
+    }
 
-        return value;
+    public void Dispose()
+    {
+        daemonLock.Dispose();
+
+        foreach (var kvp in locks)
+            kvp.Value.Dispose();
+
+        locks.Clear();
     }
 }

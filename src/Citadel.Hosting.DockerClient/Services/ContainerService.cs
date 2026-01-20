@@ -33,27 +33,27 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     public async Task<ContainerStatResult?> GetStats(string containerId, CancellationToken cancellationToken)
     {
-        try
-        {
-            return await cacheService.GetOrCreateContainerStats(
-                containerId,
-                async ct =>
+        return await cacheService.GetOrCreate(
+            containerId,
+            async ct =>
+            {
+                ContainerStatResult result;
+
+                try
                 {
                     var response = await dockerClient.ContainerStats(containerId, false, false, ct).ConfigureAwait(false);
-                    if (response != null)
-                    {
+
+                    if (response == null)
                         return ContainerStatResult.Empty;
-                    }
 
                     var memoryActive = GetMemoryValue(response, "rss");
                     var memoryCache = GetMemoryValue(response, "cache");
                     var memoryLimit = response.MemoryStats.Limit ?? 0UL;
 
                     var cpuUsage = CalculateCpuUsage(response);
-
                     var (rxBytes, txBytes) = AggregateNetworkStats(response);
 
-                    return new ContainerStatResult(
+                    result = new ContainerStatResult(
                         MemoryActive: SafeCast(memoryActive),
                         MemoryCache: SafeCast(memoryCache),
                         MemoryLimit: SafeCast(memoryLimit),
@@ -61,15 +61,21 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                         RxBytes: SafeCast(rxBytes),
                         TxBytes: SafeCast(txBytes)
                     );
-                },
-                CacheDuration,
-                cancellationToken);
-        }
-        catch (ApiException ex)
-        {
-            logger.LogError(ex, "Failed to get stats for container {ContainerId}", containerId);
-            return null;
-        }
+                }
+                catch (ApiException apiEx)
+                {
+                    if (apiEx.StatusCode == System.Net.HttpStatusCode.NotFound)
+                    {
+                        cacheService.Remove(containerId);
+                    }
+                    
+                    return ContainerStatResult.Empty;
+                }
+
+                return result;
+            },
+            CacheDuration,
+            cancellationToken);
     }
 
     private static ulong GetMemoryValue(ContainerStatsResponse response, string key) =>
@@ -365,6 +371,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     private async IAsyncEnumerable<Dictionary<string, ContainerStatResult>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        // Todo: normalize container Ids
         var results = new Dictionary<string, ContainerStatResult>();
         var concurrentResults = new ConcurrentDictionary<string, ContainerStatResult>();
 
