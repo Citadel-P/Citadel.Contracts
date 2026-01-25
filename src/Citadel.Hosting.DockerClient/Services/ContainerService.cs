@@ -225,39 +225,42 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     private async Task<IEnumerable<OperationResult>> Exec(ContainerAction action, string[] ids, CancellationToken ct)
     {
-        var tasks = ids.Select(async id =>
-        {
-            try
+        var results = new ConcurrentBag<OperationResult>();
+
+        await Parallel.ForEachAsync(
+            ids,
+            new ParallelOptions
             {
-                await (action switch
+                MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount * 2, 16),
+                CancellationToken = ct
+            },
+            async (id, token) =>
+            {
+                try
                 {
-                    ContainerAction.START => dockerClient.ContainerStart(id, null, ct),
+                    await (action switch
+                    {
+                        ContainerAction.START => dockerClient.ContainerStart(id, null, token),
+                        ContainerAction.STOP => dockerClient.ContainerStop(id, "SIGTERM", 10, token),
+                        ContainerAction.PAUSE => dockerClient.ContainerPause(id, token),
+                        ContainerAction.UNPAUSE => dockerClient.ContainerUnpause(id, token),
+                        ContainerAction.RESTART => dockerClient.ContainerRestart(id, "SIGINT", 5, token),
+                        _ => throw new NotImplementedException($"Action {action} not implemented.")
+                    });
 
-                    ContainerAction.STOP => dockerClient.ContainerStop(id, "SIGTERM", 10, ct),
+                    results.Add(new OperationResult(id, true, null));
+                }
+                catch (ApiException ex)
+                {
+                    results.Add(new OperationResult(id, false, ex.Message));
+                }
+                catch (Exception)
+                {
+                    results.Add(new OperationResult(id, false, "Internal Error"));
+                }
+            });
 
-                    ContainerAction.PAUSE => dockerClient.ContainerPause(id, ct),
-
-                    ContainerAction.UNPAUSE => dockerClient.ContainerUnpause(id, ct),
-
-                    ContainerAction.RESTART => dockerClient.ContainerRestart(id, "SIGINT", 5, ct),
-
-                    _ => throw new NotImplementedException($"Action {action} not implemented.")
-                });
-
-                return new OperationResult(id, true, null);
-            }
-            catch (ApiException ex)
-            {
-                // Capture specific Docker API errors (e.g., "container already started")
-                return new OperationResult(id, false, ex.Message);
-            }
-            catch (Exception ex)
-            {
-                return new OperationResult(id, false, "Internal Error");
-            }
-        });
-
-        return await Task.WhenAll(tasks);
+        return results;
     }
 
     private record OperationResult(string Id, bool IsSuccess, string? Error);
