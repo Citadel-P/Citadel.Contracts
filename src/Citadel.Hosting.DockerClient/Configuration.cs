@@ -29,6 +29,8 @@ public static class Configuration
 
         services
             .AddMemoryCache()
+            .AddSingleton<IDockerTransport, DockerTransport>()
+            .AddSingleton<IDockerConnection, DockerConnection>()
             .AddSingleton<ICacheService, CacheService>()
             .AddSingleton<IImageService, ImageService>()
             .AddSingleton<IStreamService, StreamService>()

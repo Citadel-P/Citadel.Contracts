@@ -116,7 +116,7 @@ internal class StreamService : IStreamService
         finally { await reader.CompleteAsync(); }
     }
 
-    private async IAsyncEnumerable<ReadOnlyMemory<byte>> ProcessFramed(PipeReader reader, [EnumeratorCancellation] CancellationToken ct)
+    private static async IAsyncEnumerable<ReadOnlyMemory<byte>> ProcessFramed(PipeReader reader, [EnumeratorCancellation] CancellationToken ct)
     {
         while (true)
         {
@@ -139,7 +139,7 @@ internal class StreamService : IStreamService
         }
     }
 
-    private async IAsyncEnumerable<ReadOnlyMemory<byte>> ProcessRaw(PipeReader reader, [EnumeratorCancellation] CancellationToken ct)
+    private static async IAsyncEnumerable<ReadOnlyMemory<byte>> ProcessRaw(PipeReader reader, [EnumeratorCancellation] CancellationToken ct)
     {
         while (true)
         {
@@ -173,13 +173,22 @@ internal class StreamService : IStreamService
         return true;
     }
 
-    private static byte[] CleanAndCapture(ReadOnlySequence<byte> sequence)
+    private static ReadOnlyMemory<byte> CleanAndCapture(ReadOnlySequence<byte> sequence)
     {
-        var array = sequence.ToArray();
-        //int len = StripAnsiInPlace(array);
-        int len = array.Length;
-        len = TrimLineInPlace(array.AsSpan(0, len));
-        return array.AsSpan(0, len).ToArray();
+        byte[] array = sequence.ToArray();
+        var span = array.AsSpan();
+
+        int start = 0;
+        while (start < span.Length && char.IsWhiteSpace((char)span[start])) start++;
+
+        int end = span.Length - 1;
+        while (end >= start && char.IsWhiteSpace((char)span[end])) end--;
+
+        int length = end - start + 1;
+
+        if (length <= 0) return ReadOnlyMemory<byte>.Empty;
+
+        return array.AsMemory(start, length);
     }
 
     private static bool IsFramedLog(ReadOnlySequence<byte> buffer)

@@ -1,8 +1,4 @@
-﻿using System.Collections.Concurrent;
-using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Text.Json;
-using Hosting.Common.ErrorTypes;
+﻿using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Containers;
@@ -10,6 +6,12 @@ using Hosting.DockerClient.Serializer;
 using LightResults;
 using Microsoft.Extensions.Logging;
 using Refit;
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace Hosting.DockerClient.Services;
 
@@ -21,13 +23,14 @@ public interface IContainerService
     Task<Result> PatchAsync(PatchContainersCommand command, CancellationToken cancellationToken);
     Task<Result<string>> CreateAsync(CreateContainersCommand command, CancellationToken cancellationToken);
     Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default);
+    Task<Result<IExecSession>> ExecAsync(string containerId, string cmd, CancellationToken cancellationToken);
 
     IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
     IAsyncEnumerable<ContainerResult> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
     IAsyncEnumerable<Dictionary<string, ContainerStatResult>> StreamContainersStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
-internal class ContainerService(IDockerClient dockerClient, IStreamService streamUtilService, ICacheService cacheService, ILogger<ContainerService> logger) : IContainerService
+internal class ContainerService(IDockerClient dockerClient, IStreamService streamUtilService, ICacheService cacheService, IDockerConnection dockerConnection, ILogger<ContainerService> logger) : IContainerService
 {
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(10);
 
@@ -372,6 +375,55 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
+    public async Task<Result<IExecSession>> ExecAsync(string containerId, string cmd, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var config = new ExecConfig
+            {
+                Tty = true,
+                AttachStdin = true,
+                AttachStdout = true,
+                AttachStderr = true,
+                Cmd = [cmd]
+            };
+
+            var start = new ExecStartConfig
+            {
+                Tty = true,
+                Detach = false
+            };
+
+            var exec = await dockerClient.ContainerExec(containerId, config, cancellationToken);
+
+            var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(start, SDKContext.JsonSerializerOptions);
+            var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"http://localhost/exec/{exec.Id}/start"))
+            {
+                Content = new ByteArrayContent(payloadBytes)
+            };
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            request.Content.Headers.ContentLength = payloadBytes.Length;
+            request.Headers.Connection.Add("Upgrade");
+            request.Headers.Upgrade.Add(new ProductHeaderValue("tcp"));
+
+            var stream = await dockerConnection.OpenHijackedStreamAsync(request, cancellationToken).ConfigureAwait(false);
+
+            Task Resize(int cols, int rows, CancellationToken ct) => dockerClient.ExecResize(exec.Id, rows, cols, ct);
+
+            return new ExecSession(stream, Resize);
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<IExecSession>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<IExecSession>(ex.Message);
+        }
+    }
+
+    
+
     private async IAsyncEnumerable<Dictionary<string, ContainerStatResult>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Todo: normalize container Ids
@@ -435,5 +487,4 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     private static bool IsValidNumber<T>(T value) where T : INumber<T> =>
         !T.IsNaN(value) && !T.IsInfinity(value);
-
 }

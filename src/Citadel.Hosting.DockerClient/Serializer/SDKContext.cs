@@ -1,7 +1,8 @@
-﻿using System.Text.Json;
-using System.Text.Json.Serialization;
-using Hosting.Common.Converters;
+﻿using Hosting.Common.Converters;
 using Hosting.DockerClient.HttpClient;
+using Hosting.DockerClient.Services;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Hosting.DockerClient.Serializer;
 
@@ -51,6 +52,10 @@ namespace Hosting.DockerClient.Serializer;
 [JsonSerializable(typeof(NetworkStats))]
 [JsonSerializable(typeof(ContainerCreateResponse))]
 [JsonSerializable(typeof(Body))]
+[JsonSerializable(typeof(IExecSession))]
+[JsonSerializable(typeof(ExecConfig))]
+[JsonSerializable(typeof(ExecStartConfig))]
+[JsonSerializable(typeof(IDResponse))]
 internal partial class ContainersContext : JsonSerializerContext
 {
 }
