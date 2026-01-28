@@ -11,7 +11,6 @@ using System.Net.Http.Headers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Threading.Tasks;
 
 namespace Hosting.DockerClient.Services;
 
@@ -23,7 +22,7 @@ public interface IContainerService
     Task<Result> PatchAsync(PatchContainersCommand command, CancellationToken cancellationToken);
     Task<Result<string>> CreateAsync(CreateContainersCommand command, CancellationToken cancellationToken);
     Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default);
-    Task<Result<IExecSession>> ExecAsync(string containerId, string cmd, CancellationToken cancellationToken);
+    Task<Result<IExecSession>> ExecAsync(string containerId, string[] cmd, CancellationToken cancellationToken);
 
     IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
     IAsyncEnumerable<ContainerResult> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
@@ -375,7 +374,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
-    public async Task<Result<IExecSession>> ExecAsync(string containerId, string cmd, CancellationToken cancellationToken)
+    public async Task<Result<IExecSession>> ExecAsync(string containerId, string[] cmd, CancellationToken cancellationToken)
     {
         try
         {
@@ -385,7 +384,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                 AttachStdin = true,
                 AttachStdout = true,
                 AttachStderr = true,
-                Cmd = [cmd]
+                Cmd = cmd
             };
 
             var start = new ExecStartConfig
@@ -439,7 +438,6 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
     private async IAsyncEnumerable<Dictionary<string, ContainerStatResult>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        // Todo: normalize container Ids
         var results = new Dictionary<string, ContainerStatResult>();
         var concurrentResults = new ConcurrentDictionary<string, ContainerStatResult>();
 
