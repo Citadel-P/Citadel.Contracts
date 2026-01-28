@@ -408,7 +408,22 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
             var stream = await dockerConnection.OpenHijackedStreamAsync(request, cancellationToken).ConfigureAwait(false);
 
-            Task Resize(int cols, int rows, CancellationToken ct) => dockerClient.ExecResize(exec.Id, rows, cols, ct);
+            async Task Resize(int cols, int rows, CancellationToken ct)
+            {
+                try
+                {
+                    await dockerClient.ExecResize(exec.Id, rows, cols, ct);
+                }
+                catch (ApiException ex)
+                {
+                    logger.LogWarning(ex, "Exec resize failed for container {ContainerId}", containerId);
+                }
+                catch (OperationCanceledException){ }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Exec resize failed for container {ContainerId}", containerId);
+                }
+            }
 
             return new ExecSession(stream, Resize);
         }
@@ -421,8 +436,6 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             return Result.Failure<IExecSession>(ex.Message);
         }
     }
-
-    
 
     private async IAsyncEnumerable<Dictionary<string, ContainerStatResult>> GetCurrentStatsSnapshotsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
