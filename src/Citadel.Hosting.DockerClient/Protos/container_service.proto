@@ -16,6 +16,7 @@ service ContainerService {
   rpc Inspect (InspectContainerRequest) returns (citadel.shared_models.v1.InspectContainerResponse);
   rpc Create (CreateContainerRequest) returns (CreateContainerResponse);
 
+  rpc Exec (stream ExecClientMessage) returns (stream ExecServerMessage);
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
   rpc StreamContainersStats (StreamContainersStatsRequest) returns (stream ContainersStatsResponse);
   rpc StreamContainerStats (StreamContainerStatsRequest) returns (stream citadel.shared_models.v1.ContainerMessage);
@@ -104,6 +105,55 @@ message CreateContainerRequest {
     map<string, citadel.shared_models.v1.EndpointSettings> Networks = 15;
     repeated string EntryPoint = 16;
     repeated string Command = 17;
+}
+
+message ExecClientMessage {
+  oneof msg {
+    ExecOpen open = 1;
+    ExecStdin stdin = 2;
+    ExecResize resize = 3;
+  }
+}
+
+message ExecOpen {
+  string container_id = 1;
+  repeated string cmd = 2;
+  bool tty = 3;
+}
+
+message ExecStdin {
+  bytes data = 1;
+}
+
+message ExecResize {
+  int32 cols = 1;
+  int32 rows = 2;
+}
+
+message ExecServerMessage {
+  oneof msg {
+    ExecOutput output = 1;
+    ExecExit exit = 2;
+    ExecError error = 3;
+  }
+}
+
+message ExecOutput {
+  bytes data = 1;
+  StreamType stream = 2;
+}
+
+enum StreamType {
+  STDOUT = 0;
+  STDERR = 1;
+}
+
+message ExecExit {
+  int32 exit_code = 1;
+}
+
+message ExecError {
+  string message = 1;
 }
 
 message CreateContainerResponse {
