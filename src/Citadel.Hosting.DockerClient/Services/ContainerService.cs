@@ -31,7 +31,7 @@ public interface IContainerService
 
 internal class ContainerService(IDockerClient dockerClient, IStreamService streamUtilService, ICacheService cacheService, IDockerConnection dockerConnection, ILogger<ContainerService> logger) : IContainerService
 {
-    private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(6);
 
     public async Task<ContainerStatResult?> GetStats(string containerId, CancellationToken cancellationToken)
     {
