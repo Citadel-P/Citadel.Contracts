@@ -82,7 +82,7 @@ internal class MonitorEventsService(
 
     private async Task<DaemonEventResult?> GetContainerEvent(EventMessage @event, CancellationToken cancellationToken)
     {
-        if (@event.Action.StartsWith("exec_", StringComparison.Ordinal))
+        if (@event.Action.StartsWith("exec_", StringComparison.Ordinal) || @event.Action == "kill" || @event.Action == "stop")
             return null;
 
         if (@event.Action == "destroy")
@@ -225,7 +225,7 @@ internal class MonitorEventsService(
         return action switch
         {
             "start" or "unpause" => ContainerSummaryState.Running,
-            "stop" or "die" or "kill" => ContainerSummaryState.Exited,
+            "die"=> ContainerSummaryState.Exited, //"stop" or "die" or "kill"
             "pause" => ContainerSummaryState.Paused,
             "create" => ContainerSummaryState.Created,
             _ => currentState // If we don't know the action, trust the API
