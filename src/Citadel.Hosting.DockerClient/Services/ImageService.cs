@@ -21,8 +21,8 @@ public interface IImageService
     Task<Result<ImageInspectResult>> InspectAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<DeleteImageResult>> DeleteAsync(DeleteImageCommand command, CancellationToken cancellationToken);
     Task<Result<IEnumerable<HistoryResponseItem>>> HistoryAsync(string imageId, CancellationToken cancellationToken);
-    Task<Result<ExposedPortsResult>> GetExposedPorts(string imageId, CancellationToken cancellationToken);
-    Task<Result<DistributionInspect>> DistributionInspect(string name, string? auth, CancellationToken cancellationToken);
+    Task<Result<ExposedPortsResult>> GetExposedPortsAsync(string imageId, CancellationToken cancellationToken);
+    Task<Result<DistributionInspect>> DistributionInspectAsync(string name, string? auth, CancellationToken cancellationToken);
 
     IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, CancellationToken cancellationToken);
 }
@@ -260,7 +260,7 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         }
     }
 
-    public async Task<Result<ExposedPortsResult>> GetExposedPorts(string imageId, CancellationToken cancellationToken)
+    public async Task<Result<ExposedPortsResult>> GetExposedPortsAsync(string imageId, CancellationToken cancellationToken)
     {
         try
         {
@@ -282,7 +282,7 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         }
     }
 
-    public async Task<Result<DistributionInspect>> DistributionInspect(string name, string? auth, CancellationToken cancellationToken)
+    public async Task<Result<DistributionInspect>> DistributionInspectAsync(string name, string? auth, CancellationToken cancellationToken)
     {
         try
         {
