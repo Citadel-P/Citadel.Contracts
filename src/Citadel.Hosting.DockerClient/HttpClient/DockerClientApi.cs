@@ -21,6 +21,7 @@ namespace Hosting.DockerClient
     /// * The generated return type of <see cref="IDockerClient.SystemEvents"/> is EventMessage, it has been updated to <see cref="Stream"/> type
     /// * The generated return type of <see cref="IDockerClient.ImageCreate"/> has been set to <see cref="Stream"/>
     /// * The generated return type of <see cref="IDockerClient.ExecStart"/> has been set to <see cref="Stream"/>
+    /// * Add [Header("X-Registry-Auth")] string x_Registry_Auth param to the <see cref="IDockerClient.DistributionInspect"/>
     /// * Type <see cref="NetworkStats"/>  has been added (not present in the v1.49)
     /// * remove the converter attribute  [JsonConverter(typeof(JsonStringEnumConverter))] as it takes precedence over the global json config
     /// * Some anonymous types has been replaced with empty struct
@@ -3594,7 +3595,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Get("/distribution/{name}/json")]
-        Task<DistributionInspect> DistributionInspect(string name, CancellationToken cancellationToken = default);
+        Task<DistributionInspect> DistributionInspect(string name, [Header("X-Registry-Auth")] string x_Registry_Auth, CancellationToken cancellationToken = default);
 
         /// <summary>Initialize interactive session</summary>
         /// <remarks>

@@ -105,6 +105,7 @@ internal partial class VolumeContext : JsonSerializerContext
 [JsonSerializable(typeof(AttestationData))]
 [JsonSerializable(typeof(ICollection<ImageManifestSummary>))]
 [JsonSerializable(typeof(ICollection<HistoryResponseItem>))]
+[JsonSerializable(typeof(DistributionInspect))]
 internal partial class ImageContext : JsonSerializerContext
 {
 }

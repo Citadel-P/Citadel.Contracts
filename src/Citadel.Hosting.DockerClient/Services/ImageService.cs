@@ -22,6 +22,7 @@ public interface IImageService
     Task<Result<DeleteImageResult>> DeleteAsync(DeleteImageCommand command, CancellationToken cancellationToken);
     Task<Result<IEnumerable<HistoryResponseItem>>> HistoryAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<ExposedPortsResult>> GetExposedPorts(string imageId, CancellationToken cancellationToken);
+    Task<Result<DistributionInspect>> DistributionInspect(string name, string? auth, CancellationToken cancellationToken);
 
     IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, CancellationToken cancellationToken);
 }
@@ -278,6 +279,22 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         catch (Exception ex)
         {
             return Result.Failure<ExposedPortsResult>(ex.Message);
+        }
+    }
+
+    public async Task<Result<DistributionInspect>> DistributionInspect(string name, string? auth, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await dockerClient.DistributionInspect(name, auth, cancellationToken);
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<DistributionInspect>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<DistributionInspect>(ex.Message);
         }
     }
 }
