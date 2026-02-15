@@ -11,8 +11,28 @@ service ImageService {
 	rpc Inspect (InspectImageRequest) returns (InspectImageResponse);
 	rpc History (HistoryImageRequest) returns(HistoryImageResponse);
 	rpc GetExposedPorts (GetExposedPortsRequest) returns (GetExposedPortsResponse);
+	rpc DistributionInspect (DistributionInspectRequest) returns (DistributionInspectResponse);
 
 	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
+}
+message DistributionInspectRequest {
+	string imageName = 1;
+	google.protobuf.StringValue auth = 2;
+}
+message DistributionInspectResponse {
+	OCIDescriptorResponse descriptor = 1;
+}
+message OCIDescriptorResponse {
+	string mediaType = 1;
+	string digest = 2;
+	google.protobuf.Int64Value size = 3;
+	OCIPlatformResponse platform = 4;
+	string artifactType = 5;
+}
+message OCIPlatformResponse {
+	string architecture = 1;
+	string os = 2;
+	string osVersion = 3;
 }
 message GetImageRequest {
 	string id = 1;
