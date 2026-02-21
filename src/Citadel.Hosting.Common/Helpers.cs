@@ -135,7 +135,7 @@ public static class Helpers
     CancellationToken cancellationToken = default)
     {
         if (maxJitter == default)
-            maxJitter = TimeSpan.FromMinutes(10);
+            maxJitter = TimeSpan.FromMinutes(5);
 
         var jitter = TimeSpan.FromMilliseconds(Rng.NextInt64(0, (long)maxJitter.TotalMilliseconds));
         await Task.Delay(jitter, cancellationToken);
