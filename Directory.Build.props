@@ -17,4 +17,9 @@
 	<ItemGroup>
 		<PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
 	</ItemGroup>
+	<Target Name="AddCitadelConstant" BeforeTargets="BeforeCompile;CoreCompile">
+		<PropertyGroup Condition="'$(BuildingProject)' == 'true'">
+			<DefineConstants>$(DefineConstants);CITADEL_BUILD_TIME</DefineConstants>
+		</PropertyGroup>
+	</Target>
 </Project>

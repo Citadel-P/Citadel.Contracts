@@ -155,4 +155,33 @@ public static class Helpers
         var dto = new DateTimeOffset(year, month, day, hour, minute, second, TimeSpan.Zero);
         return dto.ToUnixTimeSeconds();
     }
+
+    public static bool IsDesignTime()
+    {
+        var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+        if (string.Equals(env, "IntegrationTests", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (System.Diagnostics.Debugger.IsAttached) return false;
+
+        var envVars = Environment.GetEnvironmentVariables();
+        bool isSpawnedByMSBuild = envVars.Keys.Cast<string>().Any(k =>
+            k.StartsWith("MSBuild", StringComparison.OrdinalIgnoreCase) ||
+            k.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase));
+
+        if (isSpawnedByMSBuild) return true;
+
+        var runningInContainer = string.Equals(
+            Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"),
+            "true",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (runningInContainer) return false;
+
+#if CITADEL_BUILD_TIME
+    return true;
+#else
+        return false;
+#endif
+    }
 }
