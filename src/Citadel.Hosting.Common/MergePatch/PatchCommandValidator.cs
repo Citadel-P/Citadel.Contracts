@@ -48,6 +48,11 @@ public abstract class PatchCommandValidator<TCommand, TModel> : AbstractValidato
                     context.AddFailure("Patch", $"Patch deserialization error: {ex.Message}");
                     return;
                 }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                {
+                    context.AddFailure("Patch", $"Patch validation error: {ex.Message}");
+                    return;
+                }
 
                 if (model is null)
                 {
