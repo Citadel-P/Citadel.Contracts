@@ -36,6 +36,7 @@ public static class Configuration
             .AddSingleton<IStreamService, StreamService>()
             .AddSingleton<IVolumeService, VolumeService>()
             .AddSingleton<INetworkService, NetworkService>()
+            .AddSingleton<IProcessService, ProcessService>()
             .AddSingleton<IPlatformService, PlatformService>()
             .AddSingleton<IContainerService, ContainerService>()
             .AddSingleton<IDeploymentService, DeploymentService>()

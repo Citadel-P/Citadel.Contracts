@@ -33,7 +33,6 @@ public static class EndpointHandlers
     }
 
     public static Results<Ok<TView>, ProblemHttpResult> HandleResult<TModel, TView>(Result<TModel> result, Func<TModel, TView> mapper)
-        where TModel : class
     {
         return result.IsSuccess(out var value)
             ? TypedResults.Ok(mapper(value))
