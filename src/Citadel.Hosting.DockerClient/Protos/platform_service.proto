@@ -31,7 +31,8 @@ message PlatformStatsResponse {
     sint64 imageCount = 7;
     sint64 memTotal = 8;
     sint64 cpuCount = 9;
-	citadel.shared_models.v1.PlatformStatMessage stat = 10;
+    string agentVersion = 10;
+	citadel.shared_models.v1.PlatformStatMessage stat = 11;
 }
 
 message DaemonEventResponse {
