@@ -10,7 +10,7 @@ internal static class PlatformMappers
         return new PlatformInfoResult
         (
             Id: response.ID,
-            AgentVersion: Constants.GetAssemblyInfoVersion,
+            AgentVersion: Constants.CompatibilityVersion,
             NetworkCount: 0, // Placeholder, will be set later
             VolumeCount: 0, // Placeholder, will be set later
             CreatedAt: DateTimeOffset.UtcNow.ToUnixTimeSeconds(),

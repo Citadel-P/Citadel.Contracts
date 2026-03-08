@@ -1,6 +1,4 @@
-﻿using System.Reflection;
-
-namespace Hosting.Common;
+﻿namespace Hosting.Common;
 
 public static class Constants
 {
@@ -31,13 +29,7 @@ public static class Constants
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";
 
-    public static string GetAssemblyInfoVersion
-    {
-        get
-        {
-            return ThisAssembly.AssemblyInformationalVersion;
-        }
-    }
+    public static readonly string CompatibilityVersion = GetMajorMinor(ThisAssembly.AssemblyInformationalVersion);
 
     public static readonly string DefaultRegistryName = "Docker Hub";
     public static readonly Guid DefaultRegistryId = Guid.Parse("00000000-0000-0000-0000-000000000100");
@@ -45,4 +37,16 @@ public static class Constants
     public static readonly Guid SystemId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     public static readonly Guid DefaultAdminId = Guid.Parse("00000000-0000-0000-0000-000000000002");
 
+    private static string GetMajorMinor(string version)
+    {
+        var span = version.AsSpan();
+        var dot1 = span.IndexOf('.');
+        if (dot1 < 0) return "0.0";
+
+        span = span[(dot1 + 1)..];
+        var dot2 = span.IndexOf('.');
+        var end = dot2 >= 0 ? dot2 : span.Length;
+
+        return string.Concat(version.AsSpan(0, dot1), ".", span[..end]);
+    }
 }
