@@ -31,12 +31,11 @@ public static class Constants
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";
 
-    public static string GetAssemblyVersion
+    public static string GetAssemblyInfoVersion
     {
         get
         {
-            var version = Assembly.GetEntryAssembly()?.GetName().Version;
-            return $"{version?.Major}.{version?.Minor}.{version?.Build}";
+            return ThisAssembly.AssemblyInformationalVersion;
         }
     }
 

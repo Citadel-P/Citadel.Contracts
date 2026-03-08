@@ -24,5 +24,6 @@ public sealed record PlatformStreamResult (
     long ImageCount,
     long CpuCount,
     long MemoryTotal,
+    string AgentVersion,
     PlatformStatResult? PlatformStatistics
     );
