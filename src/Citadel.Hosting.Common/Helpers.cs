@@ -155,6 +155,31 @@ public static class Helpers
         var dto = new DateTimeOffset(year, month, day, hour, minute, second, TimeSpan.Zero);
         return dto.ToUnixTimeSeconds();
     }
+    
+    public static bool TrySplitImageTag(string imageTag, out string repository, out string tag)
+    {
+        repository = string.Empty;
+        tag = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(imageTag) || imageTag.Contains('@'))
+            return false;
+
+        var lastSlashIndex = imageTag.LastIndexOf('/');
+        var lastColonIndex = imageTag.LastIndexOf(':');
+
+        if (lastColonIndex > lastSlashIndex)
+        {
+            repository = imageTag[..lastColonIndex];
+            tag = imageTag[(lastColonIndex + 1)..];
+        }
+        else
+        {
+            repository = imageTag;
+            tag = "latest";
+        }
+
+        return !string.IsNullOrWhiteSpace(repository) && !string.IsNullOrWhiteSpace(tag);
+    }
 
     public static bool IsDesignTime()
     {
