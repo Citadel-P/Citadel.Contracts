@@ -6,9 +6,11 @@ namespace Hosting.DockerClient.Services;
 
 public interface IProcessService
 {
-    Task<ProcessExecutionResult> ExecuteAsync(string fileName, IEnumerable<string> arguments, CancellationToken cancellationToken = default);
+    Task<ProcessExecutionResult> ExecuteAsync(string fileName, IEnumerable<string> arguments,
+        IDictionary<string, string>? environmentVariables = null, CancellationToken cancellationToken = default);
 
-    IAsyncEnumerable<ProcessOutput> StreamAsync(string fileName, IEnumerable<string> arguments, CancellationToken cancellationToken = default);
+    IAsyncEnumerable<ProcessOutput> StreamAsync(string fileName, IEnumerable<string> arguments,
+        IDictionary<string, string>? environmentVariables = null, CancellationToken cancellationToken = default);
 }
 
 public sealed record ProcessExecutionResult(int ExitCode, string StandardOutput, string StandardError)
@@ -42,15 +44,16 @@ internal sealed class ProcessService : IProcessService
     public async Task<ProcessExecutionResult> ExecuteAsync(
         string fileName,
         IEnumerable<string> arguments,
+        IDictionary<string, string>? environmentVariables = null,
         CancellationToken cancellationToken = default)
     {
-        var args = arguments as string[] ?? arguments.ToArray();
+        var args = arguments as string[] ?? [.. arguments];
         var policy = ShouldRetry(fileName, args) ? ResiliencePolicy : TimeoutPolicy;
 
         try
         {
             return await policy.ExecuteAsync(
-                async ct => await ExecuteCoreAsync(fileName, args, ct),
+                async ct => await ExecuteCoreAsync(fileName, args, environmentVariables, ct),
                 cancellationToken);
         }
         catch (TimeoutRejectedException)
@@ -66,9 +69,10 @@ internal sealed class ProcessService : IProcessService
     public async IAsyncEnumerable<ProcessOutput> StreamAsync(
     string fileName,
     IEnumerable<string> arguments,
+    IDictionary<string, string>? environmentVariables = null,
     [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var args = arguments as string[] ?? arguments.ToArray();
+        var args = arguments as string[] ?? [.. arguments];
 
         var startInfo = new ProcessStartInfo
         {
@@ -81,6 +85,12 @@ internal sealed class ProcessService : IProcessService
 
         foreach (var arg in args)
             startInfo.ArgumentList.Add(arg);
+
+        if (environmentVariables != null)
+        {
+            foreach (var kvp in environmentVariables)
+                startInfo.Environment[kvp.Key] = kvp.Value;
+        }
 
         using var process = new Process { StartInfo = startInfo };
         process.Start();
@@ -108,6 +118,7 @@ internal sealed class ProcessService : IProcessService
     private static async Task<ProcessExecutionResult> ExecuteCoreAsync(
         string fileName,
         IReadOnlyList<string> arguments,
+        IDictionary<string, string>? environmentVariables,
         CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo
@@ -121,6 +132,12 @@ internal sealed class ProcessService : IProcessService
 
         foreach (var arg in arguments)
             startInfo.ArgumentList.Add(arg);
+
+        if (environmentVariables != null)
+        {
+            foreach (var kvp in environmentVariables)
+                startInfo.Environment[kvp.Key] = kvp.Value;
+        }
 
         using var process = new Process { StartInfo = startInfo };
         process.Start();
@@ -207,6 +224,12 @@ internal sealed class ProcessService : IProcessService
 
         if (string.IsNullOrWhiteSpace(err))
             return false;
+
+        if (err.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase) ||
+            err.Contains("fatal: could not read Username", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
 
         return err.Contains("timeout", StringComparison.OrdinalIgnoreCase)
             || err.Contains("temporarily", StringComparison.OrdinalIgnoreCase)
