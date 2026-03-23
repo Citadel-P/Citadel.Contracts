@@ -5,7 +5,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.5" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.5" />
     <PackageVersion Include="Microsoft.Extensions.Http.Polly" Version="10.0.5" />
-    <PackageVersion Include="NSec.Cryptography" Version="25.4.0" />
+    <PackageVersion Include="NSec.Cryptography" Version="26.1.0-preview.1" />
     <PackageVersion Include="Polly" Version="8.6.6" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageVersion Include="Serilog.Sinks.Async" Version="2.1.0" />
@@ -14,7 +14,7 @@
     <PackageVersion Include="LightResults" Version="10.0.3" />
     <PackageVersion Include="FluentValidation" Version="12.1.1" />
     <PackageVersion Include="Grpc.StatusProto" Version="2.76.0" />
-    <PackageVersion Include="Mediator.Abstractions" Version="3.1.0-preview.14" />
+    <PackageVersion Include="Mediator.Abstractions" Version="3.1.0-rc.1" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
     <!-- Http client -->
     <PackageVersion Include="Refit" Version="10.1.6" />
