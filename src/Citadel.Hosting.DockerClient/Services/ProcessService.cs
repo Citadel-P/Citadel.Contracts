@@ -7,10 +7,10 @@ namespace Hosting.DockerClient.Services;
 public interface IProcessService
 {
     Task<ProcessExecutionResult> ExecuteAsync(string fileName, IEnumerable<string> arguments,
-        IDictionary<string, string>? environmentVariables = null, CancellationToken cancellationToken = default);
+        IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, CancellationToken cancellationToken = default);
 
     IAsyncEnumerable<ProcessOutput> StreamAsync(string fileName, IEnumerable<string> arguments,
-        IDictionary<string, string>? environmentVariables = null, CancellationToken cancellationToken = default);
+        IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, CancellationToken cancellationToken = default);
 }
 
 public sealed record ProcessExecutionResult(int ExitCode, string StandardOutput, string StandardError)
@@ -23,7 +23,7 @@ public sealed record ProcessOutput(string? StdOut, string? StdErr, bool IsComple
 internal sealed class ProcessService : IProcessService
 {
     private static readonly AsyncPolicy<ProcessExecutionResult> TimeoutPolicy =
-        Policy.TimeoutAsync<ProcessExecutionResult>(TimeSpan.FromSeconds(30));
+        Policy.TimeoutAsync<ProcessExecutionResult>(TimeSpan.FromSeconds(120));
 
     private static readonly AsyncPolicy<ProcessExecutionResult> RetryPolicy =
         Policy<ProcessExecutionResult>
@@ -45,6 +45,7 @@ internal sealed class ProcessService : IProcessService
         string fileName,
         IEnumerable<string> arguments,
         IDictionary<string, string>? environmentVariables = null,
+        string? workingDirectory = null,
         CancellationToken cancellationToken = default)
     {
         var args = arguments as string[] ?? [.. arguments];
@@ -53,7 +54,7 @@ internal sealed class ProcessService : IProcessService
         try
         {
             return await policy.ExecuteAsync(
-                async ct => await ExecuteCoreAsync(fileName, args, environmentVariables, ct),
+                async ct => await ExecuteCoreAsync(fileName, args, environmentVariables, workingDirectory, ct),
                 cancellationToken);
         }
         catch (TimeoutRejectedException)
@@ -70,6 +71,7 @@ internal sealed class ProcessService : IProcessService
     string fileName,
     IEnumerable<string> arguments,
     IDictionary<string, string>? environmentVariables = null,
+    string? workingDirectory = null,
     [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var args = arguments as string[] ?? [.. arguments];
@@ -77,6 +79,7 @@ internal sealed class ProcessService : IProcessService
         var startInfo = new ProcessStartInfo
         {
             FileName = fileName,
+            WorkingDirectory = workingDirectory ?? string.Empty,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
@@ -119,11 +122,13 @@ internal sealed class ProcessService : IProcessService
         string fileName,
         IReadOnlyList<string> arguments,
         IDictionary<string, string>? environmentVariables,
+        string? workingDirectory,
         CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo
         {
             FileName = fileName,
+            WorkingDirectory = workingDirectory ?? string.Empty,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
