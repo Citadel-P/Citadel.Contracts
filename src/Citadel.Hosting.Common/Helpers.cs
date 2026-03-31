@@ -209,4 +209,7 @@ public static class Helpers
         return false;
 #endif
     }
+
+    public static string? MaskValue(this string? value)
+     => value is null ? null : new string('*', value.Length);
 }
