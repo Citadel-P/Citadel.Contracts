@@ -211,5 +211,5 @@ public static class Helpers
     }
 
     public static string? MaskValue(this string? value)
-     => value is null ? null : new string('*', value.Length);
+     => string.IsNullOrEmpty(value) ? null : new string('*', 16);
 }
