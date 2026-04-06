@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Http;
 namespace Hosting.Common.Pipelines;
 
 public sealed class PermissionBehavior<TMessage, TResponse>(
-    IHttpContextAccessor contextAccessor, 
-    IPermissionMetadataProvider permissionMetadataProvider,
+    IHttpContextAccessor contextAccessor,
+    IPermissionService permissionService,
     IErrorFactoryProvider errorFactoryProvider) : IPipelineBehavior<TMessage, TResponse> 
     where TMessage : notnull, IMessage
 {
@@ -19,27 +19,18 @@ public sealed class PermissionBehavior<TMessage, TResponse>(
         {
             return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), new UnauthorizedError("Missing user context"));
         }
-        // Bypass permission checks for admin users
+
         if (user.IsAdmin())
         {
             return await next(message, cancellationToken);
         }
 
-        // Check permission for other users
-        var requiredPermissions = permissionMetadataProvider.GetPermissionsFor(message.GetType());
-        if (requiredPermissions.Count == 0)
+        var result = await permissionService.EnforceAsync(message, user, cancellationToken);
+        if (result.IsFailure(out var error))
         {
-            return await next(message, cancellationToken);
+            return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), error);
         }
 
-        foreach (var permission in requiredPermissions)
-        {
-            if (!user.HasPermission(permission))
-            {
-                return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), new ForbiddenError($"Missing permission: {permission}"));
-            }
-        }
-        
         return await next(message, cancellationToken);
     }
 

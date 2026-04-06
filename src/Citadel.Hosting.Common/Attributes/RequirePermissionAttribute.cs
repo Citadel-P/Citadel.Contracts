@@ -1,7 +1,9 @@
-﻿namespace Hosting.Common.Attributes;
+﻿
+namespace Hosting.Common.Attributes;
 
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
-public class RequirePermissionAttribute(string permission) : Attribute
+public class RequirePermissionAttribute(ResourceType resourceType, ResourceAction action) : Attribute
 {
-    public string Permission { get; } = permission;
+    public ResourceType ResourceType { get; } = resourceType;
+    public ResourceAction Action { get; } = action;
 }

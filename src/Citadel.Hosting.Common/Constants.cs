@@ -39,6 +39,7 @@ public static class Constants
 
     public static readonly Guid SystemId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     public static readonly Guid DefaultAdminId = Guid.Parse("00000000-0000-0000-0000-000000000002");
+    public static readonly Guid TeamActorId = Guid.Parse("00000000-0000-0000-0000-000000000003");
 
     private static string GetMajorMinor(string version)
     {
