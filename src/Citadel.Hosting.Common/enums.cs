@@ -2,6 +2,8 @@
 
 public enum ResourceType
 {
+    User,
+    Team,
     Platform,
     Deployment,
     Stack,

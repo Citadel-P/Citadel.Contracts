@@ -20,6 +20,11 @@ public sealed class PermissionBehavior<TMessage, TResponse>(
             return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), new UnauthorizedError("Missing user context"));
         }
 
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            return await next(message, cancellationToken);
+        }
+
         if (user.IsAdmin())
         {
             return await next(message, cancellationToken);
