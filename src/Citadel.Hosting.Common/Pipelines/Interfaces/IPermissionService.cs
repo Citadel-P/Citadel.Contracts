@@ -1,13 +1,11 @@
-﻿using Hosting.Common.Attributes;
-using LightResults;
-using Mediator;
+﻿using LightResults;
 using System.Security.Claims;
 
 namespace Hosting.Common.Pipelines.Interfaces;
 
 public interface IPermissionService
 {
-    Task<Result> EnforceAsync(IMessage message, ClaimsPrincipal user, CancellationToken cancellationToken = default);
+    Task<Result> EnforceAsync<TMessage>(TMessage message, ClaimsPrincipal user, CancellationToken cancellationToken = default) where TMessage : notnull;
 
     Task<bool> HasPermissionAsync(Guid userId, ResourceType resourceType, ResourceAction action, Guid? resourceId, CancellationToken ct);
 }

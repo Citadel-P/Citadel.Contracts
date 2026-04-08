@@ -129,7 +129,7 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                 resourceId,
                 ct))
             {{
-                return Result.Failure(new ForbiddenError(""Missing permission {req.Action} on {req.ResourceType}""));
+                return Result.Failure(new ForbiddenError(""Missing permission [{req.Action}] on [{req.ResourceType}]""));
             }}");
             }
 

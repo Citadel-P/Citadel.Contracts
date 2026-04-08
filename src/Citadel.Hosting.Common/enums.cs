@@ -24,5 +24,6 @@ public enum ResourceAction
     Update,
     Delete,
     Apply,
-    Pull
+    Pull,
+    Exec
 }
