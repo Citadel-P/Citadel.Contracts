@@ -53,4 +53,6 @@ public static class Constants
 
         return string.Concat(version.AsSpan(0, dot1), ".", span[..end]);
     }
+
+    public static readonly string ConnectionString = $"Host={Environment.GetEnvironmentVariable("PG_HOST")};Database={Environment.GetEnvironmentVariable("PG_DATABASE")};Username={Environment.GetEnvironmentVariable("PG_USER")};Password={Environment.GetEnvironmentVariable("PG_PASSWORD")}";
 }

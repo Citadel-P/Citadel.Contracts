@@ -21,13 +21,14 @@ public static class CitadelWebApplicationBuilder
         string[] args,
         CitadelWebApplicationOptions? options = null)
     {
-        await WebApplication
+        var app = await WebApplication
                 .CreateSlimBuilder(args)
                 .WithSerilog()
                 .AddServices(options)
                 .Build()
-                .Configure(options)
-                .RunAsync();
+                .Configure(options);
+
+        await app.RunAsync();
     }
 
     internal static WebApplicationBuilder AddServices(this WebApplicationBuilder builder, CitadelWebApplicationOptions? options = null)
@@ -49,7 +50,7 @@ public static class CitadelWebApplicationBuilder
         return builder;
     }
 
-    internal static WebApplication Configure(this WebApplication app, CitadelWebApplicationOptions? options = null)
+    internal static async Task<WebApplication> Configure(this WebApplication app, CitadelWebApplicationOptions? options = null)
     {
         app.UseStaticFiles();
         app.UseMiddleware<UnhandledExceptionMiddleware>();
@@ -105,7 +106,7 @@ public class CitadelWebApplicationOptions
     /// <summary>
     /// Configures the HTTP request pipeline
     /// </summary>
-    public Action<WebApplication>? Configure { get; init; }
+    public Func<WebApplication, Task>? Configure { get; init; }
 
     /// <summary>
     /// Additional json response options if any
