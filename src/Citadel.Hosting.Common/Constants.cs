@@ -26,9 +26,8 @@ public static class Constants
     public const string PublicKeyFile = "./data/keys/id_ed25519.pub";
     public const string NonceHeaderKey = "x-nonce-bin";
     public const string SignatureHeaderKey = "x-signature-bin";
+    public const string DataProtectionKeysPath = "./data/keys/dataprotection";
 
-
-    public const string DbFilePath = "./data/citadel.db";
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";
 
