@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="install-deps.sh" />
+    <File Path="starship.toml" />
+    <File Path="version.json" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Citadel.Hosting.Common/Citadel.Hosting.Common.csproj" />
+    <Project Path="src/Citadel.Hosting.DockerClient/Citadel.Hosting.DockerClient.csproj" />
+    <Project Path="src/Citadel.Hosting/Citadel.Hosting.csproj" />
+    <Project Path="src/Citadel.SourceGen/Citadel.SourceGen.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Citadel.Tests.Common/Citadel.Tests.Common.csproj" />
+    <Project Path="test/Citadel.Tests.Unit/Citadel.Tests.Unit.csproj" />
+  </Folder>
+</Solution>
