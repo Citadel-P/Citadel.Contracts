@@ -2,6 +2,7 @@
 using Hosting.Middlewares;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
@@ -45,15 +46,37 @@ public static class CitadelWebApplicationBuilder
             .AddHttpContextAccessor()
             .AddProblemDetails();
 
+        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        });
+
         options?.WithServices?.Invoke(builder);
         return builder;
     }
 
     internal static WebApplication Configure(this WebApplication app, CitadelWebApplicationOptions? options = null)
     {
-        app.UseStaticFiles();
+        // Order of middlewares is important here.
+        app.UseMiddleware<CspNonceMiddleware>();
+        app.UseMiddleware<HtmlIndexInterceptorMiddleware>();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = ctx =>
+            {
+                if (ctx.File.Name.EndsWith(".js") || ctx.File.Name.EndsWith(".css"))
+                {
+                    ctx.Context.Response.Headers.CacheControl = "public,max-age=604800,immutable"; // 7 days
+                }
+            }
+        });
         app.UseMiddleware<UnhandledExceptionMiddleware>();
         options?.Configure?.Invoke(app);
+        app.UseForwardedHeaders();
+        app.UseRateLimiter();
         return app;
     }
 

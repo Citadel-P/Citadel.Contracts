@@ -15,7 +15,7 @@ public static class EndpointHandlers
         { typeof(BadGatewayError), StatusCodes.Status502BadGateway },
         { typeof(BadRequestError), StatusCodes.Status400BadRequest },
         { typeof(UnauthorizedError), StatusCodes.Status401Unauthorized },
-        { typeof(ForbiddenError), StatusCodes.Status403Forbidden }
+        { typeof(ForbiddenError), StatusCodes.Status403Forbidden },
     };
 
     public static Results<NoContent, ProblemHttpResult> HandleResultForNoContent(Result result)

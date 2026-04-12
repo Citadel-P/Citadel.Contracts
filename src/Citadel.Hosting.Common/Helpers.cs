@@ -1,7 +1,9 @@
-﻿using System.Runtime.CompilerServices;
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using NSec.Cryptography;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
-using NSec.Cryptography;
 
 namespace Hosting.Common;
 
@@ -212,4 +214,26 @@ public static class Helpers
 
     public static string? MaskValue(this string? value)
      => string.IsNullOrEmpty(value) ? null : new string('*', 16);
+
+    public static async Task WriteResponse(HttpContext context, Exception ex, int statusCode, string? title = null)
+    {
+        if (statusCode == 499) return;
+
+        context.Response.Clear();
+        context.Response.StatusCode = statusCode;
+
+        var problemDetailsService = context.RequestServices.GetRequiredService<IProblemDetailsService>();
+        var problemDetails = new ProblemDetailsContext
+        {
+            HttpContext = context,
+            ProblemDetails =
+                {
+                    Status = statusCode,
+                    Title = title,
+                    Detail = ex.Message,
+                },
+            Exception = ex
+        };
+        await problemDetailsService.WriteAsync(problemDetails);
+    }
 }
