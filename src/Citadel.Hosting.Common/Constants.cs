@@ -30,6 +30,7 @@ public static class Constants
 
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";
+    public static readonly string SystemName = "System";
 
     public static readonly string CompatibilityVersion = GetMajorMinor(ThisAssembly.AssemblyInformationalVersion);
 
