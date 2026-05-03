@@ -2,19 +2,20 @@
 
 public enum ResourceType
 {
-    User,
-    Team,
-    Role,
     Platform,
     Deployment,
     Stack,
 
+    Registry,
     GitRepository,
     GitAccount,
-    Registry,
 
     Alert,
     AlertChannel,
+
+    User,
+    Team,
+    Role,
 }
 
 public enum ResourceAction
