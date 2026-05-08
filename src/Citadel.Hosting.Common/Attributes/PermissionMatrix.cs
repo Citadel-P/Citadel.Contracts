@@ -1,117 +1,99 @@
 namespace Hosting.Common.Attributes;
 
 /// <summary>
-/// Single source of truth for all valid (ResourceType, ResourceAction) combinations.
-/// Any permission not listed here is considered invalid and will be rejected at attribute
-/// construction, runtime enforcement, API input validation, and seeding.
+/// Single source of truth for valid permission capabilities per resource type.
+/// The registry defines which resources support hierarchical base levels and which
+/// specific capabilities are available, including each specific capability's minimum
+/// required base level.
 /// </summary>
 public static class PermissionMatrix
 {
-    private static readonly IReadOnlyDictionary<ResourceType, IReadOnlySet<ResourceAction>> _map =
-        new Dictionary<ResourceType, IReadOnlySet<ResourceAction>>
+    private static readonly IReadOnlyDictionary<ResourceType, PermissionCapabilitySet> _map =
+        new Dictionary<ResourceType, PermissionCapabilitySet>
         {
-            [ResourceType.User] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
-
-            [ResourceType.Team] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
-
-            [ResourceType.Role] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
-
-            [ResourceType.Platform] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-                ResourceAction.Pull,
-                ResourceAction.Exec,
-                ResourceAction.Log,
-            },
-
-            [ResourceType.Deployment] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-                ResourceAction.Apply,
-                ResourceAction.Log,
-                ResourceAction.Exec,
-            },
-
-            [ResourceType.Stack] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-                ResourceAction.Apply,
-                ResourceAction.Log,
-            },
-
-            [ResourceType.GitRepository] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
-
-            [ResourceType.GitAccount] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
-
-            [ResourceType.Registry] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
-
-            [ResourceType.Alert] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
-
-            [ResourceType.AlertChannel] = new HashSet<ResourceAction>
-            {
-                ResourceAction.View,
-                ResourceAction.Create,
-                ResourceAction.Update,
-                ResourceAction.Delete,
-            },
+            [ResourceType.User] = PermissionCapabilitySet.Create(),
+            [ResourceType.Team] = PermissionCapabilitySet.Create(),
+            [ResourceType.Role] = PermissionCapabilitySet.Create(),
+            [ResourceType.Platform] = PermissionCapabilitySet.Create(
+                (SpecificPermission.Logs, PermissionLevel.Read),
+                (SpecificPermission.Terminal, PermissionLevel.Execute)),
+            [ResourceType.Deployment] = PermissionCapabilitySet.Create(
+                (SpecificPermission.Apply, PermissionLevel.Write),
+                (SpecificPermission.Logs, PermissionLevel.Read),
+                (SpecificPermission.Terminal, PermissionLevel.Execute),
+                (SpecificPermission.Pull, PermissionLevel.Write)),
+            [ResourceType.Stack] = PermissionCapabilitySet.Create(
+                (SpecificPermission.Apply, PermissionLevel.Write),
+                (SpecificPermission.Logs, PermissionLevel.Read),
+                (SpecificPermission.Pull, PermissionLevel.Write)),
+            [ResourceType.Image] = PermissionCapabilitySet.Create(
+                (SpecificPermission.Pull, PermissionLevel.Write)),
+            [ResourceType.GitRepository] = PermissionCapabilitySet.Create(),
+            [ResourceType.GitAccount] = PermissionCapabilitySet.Create(),
+            [ResourceType.Registry] = PermissionCapabilitySet.Create(),
+            [ResourceType.Alert] = PermissionCapabilitySet.Create(),
+            [ResourceType.AlertChannel] = PermissionCapabilitySet.Create(),
         };
 
-    /// <summary>Returns true if the given (resource, action) pair is a valid permission.</summary>
-    public static bool IsAllowed(ResourceType resource, ResourceAction action)
-        => _map.TryGetValue(resource, out var actions) && actions.Contains(action);
+    public static bool IsAllowed(
+        ResourceType resourceType,
+        PermissionLevel level,
+        IEnumerable<SpecificPermission>? specificPermissions)
+    {
+        if (!_map.TryGetValue(resourceType, out var capabilities) || !Enum.IsDefined(level))
+            return false;
 
-    /// <summary>Returns the full matrix of valid combinations.</summary>
-    public static IReadOnlyDictionary<ResourceType, IReadOnlySet<ResourceAction>> GetAll()
-        => _map;
+        if (level > capabilities.MaximumLevel)
+            return false;
+
+        if (specificPermissions is null)
+            return true;
+
+        foreach (var specificPermission in specificPermissions)
+        {
+            if (specificPermission == SpecificPermission.None)
+                continue;
+
+            if (!capabilities.SpecificPermissionMinimumLevels.TryGetValue(specificPermission, out var minimumLevel))
+                return false;
+
+            if (level < minimumLevel)
+                return false;
+        }
+
+        return true;
+    }
+
+    public static IReadOnlyDictionary<ResourceType, PermissionCapabilitySet> GetAll() => _map;
+
+    public sealed class PermissionCapabilitySet(
+        PermissionLevel maximumLevel,
+        IReadOnlyDictionary<SpecificPermission, PermissionLevel> specificPermissionMinimumLevels)
+    {
+        public PermissionLevel MaximumLevel { get; } = maximumLevel;
+        public IReadOnlyDictionary<SpecificPermission, PermissionLevel> SpecificPermissionMinimumLevels { get; } = specificPermissionMinimumLevels;
+
+        public static PermissionCapabilitySet Create(PermissionLevel maximumLevel, params (SpecificPermission SpecificPermission, PermissionLevel MinimumLevel)[] specifics)
+        {
+            if (!Enum.IsDefined(maximumLevel))
+                throw new InvalidOperationException($"Unsupported maximum permission level [{maximumLevel}].");
+
+            foreach (var (_, minimumLevel) in specifics)
+            {
+                if (!Enum.IsDefined(minimumLevel))
+                    throw new InvalidOperationException($"Unsupported specific permission minimum level [{minimumLevel}].");
+
+                if (minimumLevel > maximumLevel)
+                    throw new InvalidOperationException(
+                        $"Specific permission minimum level [{minimumLevel}] cannot exceed maximum level [{maximumLevel}].");
+            }
+
+            return new(
+                maximumLevel,
+                specifics.ToDictionary(x => x.SpecificPermission, x => x.MinimumLevel));
+        }
+
+        public static PermissionCapabilitySet Create(params (SpecificPermission SpecificPermission, PermissionLevel MinimumLevel)[] specifics)
+            => Create(PermissionLevel.Execute, specifics);
+    }
 }

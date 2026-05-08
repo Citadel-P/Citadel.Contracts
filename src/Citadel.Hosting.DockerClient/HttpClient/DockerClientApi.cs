@@ -1827,7 +1827,7 @@ namespace Hosting.DockerClient
 
         /// <summary>Create an exec instance</summary>
         /// <remarks>Run a command inside a running container.</remarks>
-        /// <param name="execConfig">Exec configuration</param>
+        /// <param name="execConfig">Terminal configuration</param>
         /// <param name="id">ID or name of container</param>
         /// <returns>no error</returns>
         /// <exception cref="ApiException">
@@ -1860,7 +1860,7 @@ namespace Hosting.DockerClient
         /// returns immediately after starting the command. Otherwise, it sets up an
         /// interactive session with the command.
         /// </remarks>
-        /// <param name="id">Exec instance ID</param>
+        /// <param name="id">Terminal instance ID</param>
         /// <returns>No error</returns>
         /// <exception cref="ApiException">
         /// Thrown when the request returns a non-success status code:
@@ -1887,7 +1887,7 @@ namespace Hosting.DockerClient
         /// Resize the TTY session used by an exec instance. This endpoint only works
         /// if `tty` was specified as part of creating and starting the exec instance.
         /// </remarks>
-        /// <param name="id">Exec instance ID</param>
+        /// <param name="id">Terminal instance ID</param>
         /// <param name="h">Height of the TTY session in characters</param>
         /// <param name="w">Width of the TTY session in characters</param>
         /// <returns>A <see cref="Task"/> that completes when the request is finished.</returns>
@@ -1917,7 +1917,7 @@ namespace Hosting.DockerClient
 
         /// <summary>Inspect an exec instance</summary>
         /// <remarks>Return low-level information about an exec instance.</remarks>
-        /// <param name="id">Exec instance ID</param>
+        /// <param name="id">Terminal instance ID</param>
         /// <returns>No error</returns>
         /// <exception cref="ApiException">
         /// Thrown when the request returns a non-success status code:

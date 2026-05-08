@@ -60,9 +60,12 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                 foreach (var attr in attrs)
                 {
                     var resourceType = GetEnumMemberName(attr.ConstructorArguments[0]);
-                    var action = GetEnumMemberName(attr.ConstructorArguments[1]);
+                    var permissionLevel = GetEnumMemberName(attr.ConstructorArguments[1]);
+                    var specificPermission = attr.ConstructorArguments.Length > 2
+                        ? GetEnumMemberName(attr.ConstructorArguments[2])
+                        : "None";
 
-                    requirements.Add(new Requirement(resourceType!, action!));
+                    requirements.Add(new Requirement(resourceType!, permissionLevel!, specificPermission!));
                 }
 
                 var idProp = type.GetMembers()
@@ -125,11 +128,14 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
             if (!await permissionService.HasPermissionAsync(
                 userId,
                 ResourceType.{req.ResourceType},
-                ResourceAction.{req.Action},
+                PermissionLevel.{req.PermissionLevel},
+                SpecificPermission.{req.SpecificPermission},
                 resourceId,
                 ct))
             {{
-                return Result.Failure(new ForbiddenError(""Missing permission [{req.Action}] on [{req.ResourceType}]""));
+                if (SpecificPermission.{req.SpecificPermission} == SpecificPermission.None)
+                    return Result.Failure(new ForbiddenError(""Missing permission [{req.PermissionLevel}] on [{req.ResourceType}]""));
+                return Result.Failure(new ForbiddenError(""Missing permission [{req.PermissionLevel}] with specific [{req.SpecificPermission}] on [{req.ResourceType}]""));
             }}");
             }
 
@@ -172,9 +178,10 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
         public bool HasId { get; } = hasId;
     }
 
-    private sealed class Requirement(string resourceType, string action)
+    private sealed class Requirement(string resourceType, string permissionLevel, string specificPermission)
     {
         public string ResourceType { get; } = resourceType;
-        public string Action { get; } = action;
+        public string PermissionLevel { get; } = permissionLevel;
+        public string SpecificPermission { get; } = specificPermission;
     }
 }

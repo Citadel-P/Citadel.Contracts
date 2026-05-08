@@ -5,6 +5,7 @@ public enum ResourceType
     Platform,
     Deployment,
     Stack,
+    Image,
 
     Registry,
     GitRepository,
@@ -18,6 +19,22 @@ public enum ResourceType
     Role,
 }
 
+public enum PermissionLevel
+{
+    Read,
+    Write,
+    Execute,
+}
+
+public enum SpecificPermission
+{
+    None = 0,
+    Apply = 1 << 0,
+    Logs = 1 << 1,
+    Terminal = 1 << 2,
+    Pull = 1 << 3,
+}
+
 public enum ResourceAction
 {
     View,
@@ -26,6 +43,6 @@ public enum ResourceAction
     Delete,
     Apply,
     Pull,
-    Exec,
+    Terminal,
     Log
 }

@@ -4,15 +4,22 @@
 public class RequirePermissionAttribute : Attribute
 {
     public ResourceType ResourceType { get; }
-    public ResourceAction Action { get; }
+    public PermissionLevel PermissionLevel { get; }
+    public SpecificPermission SpecificPermission { get; }
 
-    public RequirePermissionAttribute(ResourceType resourceType, ResourceAction action)
+    public RequirePermissionAttribute(ResourceType resourceType, PermissionLevel permissionLevel)
+        : this(resourceType, permissionLevel, SpecificPermission.None)
     {
-        if (!PermissionMatrix.IsAllowed(resourceType, action))
+    }
+
+    public RequirePermissionAttribute(ResourceType resourceType, PermissionLevel permissionLevel, SpecificPermission specificPermission)
+    {
+        if (!PermissionMatrix.IsAllowed(resourceType, permissionLevel, specificPermission == SpecificPermission.None ? null : [specificPermission]))
             throw new InvalidOperationException(
-                $"Invalid permission defined on handler: [{resourceType}]-[{action}] is not an allowed combination.");
+                $"Invalid permission defined on handler: [{resourceType}]-[{permissionLevel}] with specific [{specificPermission}] is not an allowed combination.");
 
         ResourceType = resourceType;
-        Action = action;
+        PermissionLevel = permissionLevel;
+        SpecificPermission = specificPermission;
     }
 }
