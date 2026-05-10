@@ -68,16 +68,16 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                     requirements.Add(new Requirement(resourceType!, permissionLevel!, specificPermission!));
                 }
 
-                var idProp = type.GetMembers()
+                var resourceIdProp = type.GetMembers()
                     .OfType<IPropertySymbol>()
                     .FirstOrDefault(p =>
-                        p.Name == "Id" &&
+                        (p.Name == "Id" || p.Name == "PlatformId") &&
                         p.Type.ToDisplayString() == "System.Guid");
 
                 models.Add(new Model(
                     type.ToDisplayString(),
                     requirements,
-                    idProp is not null));
+                    resourceIdProp?.Name));
             }
 
             Generate(spc, models);
@@ -117,13 +117,17 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
             sb.AppendLine("        {");
             sb.AppendLine($"            var typedRequest = ({m.TypeName})(object)request!;");
 
-            if (m.HasId)
-                sb.AppendLine("            var resourceId = typedRequest.Id;");
+            if (m.ResourceIdPropertyName is not null)
+                sb.AppendLine($"            var resourceId = typedRequest.{m.ResourceIdPropertyName};");
             else
                 sb.AppendLine("            Guid? resourceId = null;");
 
             foreach (var req in m.Requirements)
             {
+                var failureMessage = req.SpecificPermission == "None"
+                    ? $"Missing permission [{req.PermissionLevel}] on [{req.ResourceType}]"
+                    : $"Missing permission [{req.PermissionLevel}] with specific [{req.SpecificPermission}] on [{req.ResourceType}]";
+
                 sb.AppendLine($@"
             if (!await permissionService.HasPermissionAsync(
                 userId,
@@ -133,9 +137,7 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                 resourceId,
                 ct))
             {{
-                if (SpecificPermission.{req.SpecificPermission} == SpecificPermission.None)
-                    return Result.Failure(new ForbiddenError(""Missing permission [{req.PermissionLevel}] on [{req.ResourceType}]""));
-                return Result.Failure(new ForbiddenError(""Missing permission [{req.PermissionLevel}] with specific [{req.SpecificPermission}] on [{req.ResourceType}]""));
+                return Result.Failure(new ForbiddenError(""{failureMessage}""));
             }}");
             }
 
@@ -171,11 +173,11 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
         return argument.Value.ToString()!;
     }
 
-    private sealed class Model(string typeName, List<PermissionPipelineGenerator.Requirement> requirements, bool hasId)
+    private sealed class Model(string typeName, List<PermissionPipelineGenerator.Requirement> requirements, string? resourceIdPropertyName)
     {
         public string TypeName { get; } = typeName;
         public List<Requirement> Requirements { get; } = requirements;
-        public bool HasId { get; } = hasId;
+        public string? ResourceIdPropertyName { get; } = resourceIdPropertyName;
     }
 
     private sealed class Requirement(string resourceType, string permissionLevel, string specificPermission)
