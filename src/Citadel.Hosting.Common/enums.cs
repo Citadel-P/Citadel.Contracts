@@ -5,7 +5,6 @@ public enum ResourceType
     Platform,
     Deployment,
     Stack,
-    Image,
 
     Registry,
     GitRepository,
