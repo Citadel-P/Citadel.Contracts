@@ -8,32 +8,30 @@ namespace Hosting.Common.Attributes;
 /// </summary>
 public static class PermissionMatrix
 {
-    private static readonly IReadOnlyDictionary<ResourceType, PermissionCapabilitySet> _map =
-        new Dictionary<ResourceType, PermissionCapabilitySet>
-        {
-            [ResourceType.User] = PermissionCapabilitySet.Create(),
-            [ResourceType.Team] = PermissionCapabilitySet.Create(),
-            [ResourceType.Role] = PermissionCapabilitySet.Create(),
-            [ResourceType.Platform] = PermissionCapabilitySet.Create(
-                (SpecificPermission.Logs, PermissionLevel.Read),
-                (SpecificPermission.Terminal, PermissionLevel.Execute)),
-            [ResourceType.Deployment] = PermissionCapabilitySet.Create(
-                (SpecificPermission.Apply, PermissionLevel.Write),
-                (SpecificPermission.Logs, PermissionLevel.Read),
-                (SpecificPermission.Terminal, PermissionLevel.Execute),
-                (SpecificPermission.Pull, PermissionLevel.Write)),
-            [ResourceType.Stack] = PermissionCapabilitySet.Create(
-                (SpecificPermission.Apply, PermissionLevel.Write),
-                (SpecificPermission.Logs, PermissionLevel.Read),
-                (SpecificPermission.Pull, PermissionLevel.Write)),
-            [ResourceType.Image] = PermissionCapabilitySet.Create(
-                (SpecificPermission.Pull, PermissionLevel.Write)),
-            [ResourceType.GitRepository] = PermissionCapabilitySet.Create(),
-            [ResourceType.GitAccount] = PermissionCapabilitySet.Create(),
-            [ResourceType.Registry] = PermissionCapabilitySet.Create(),
-            [ResourceType.Alert] = PermissionCapabilitySet.Create(),
-            [ResourceType.AlertChannel] = PermissionCapabilitySet.Create(),
-        };
+    private static readonly Dictionary<ResourceType, PermissionCapabilitySet> _map = new ()
+    {
+        [ResourceType.User] = PermissionCapabilitySet.Create(),
+        [ResourceType.Team] = PermissionCapabilitySet.Create(),
+        [ResourceType.Role] = PermissionCapabilitySet.Create(),
+        [ResourceType.Platform] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Logs, PermissionLevel.Read),
+            (SpecificPermission.Pull, PermissionLevel.Read),
+            (SpecificPermission.Terminal, PermissionLevel.Read)),
+        [ResourceType.Deployment] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Apply, PermissionLevel.Read),
+            (SpecificPermission.Logs, PermissionLevel.Read),
+            (SpecificPermission.Terminal, PermissionLevel.Read),
+            (SpecificPermission.Pull, PermissionLevel.Read)),
+        [ResourceType.Stack] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Apply, PermissionLevel.Read),
+            (SpecificPermission.Logs, PermissionLevel.Read),
+            (SpecificPermission.Pull, PermissionLevel.Read)),
+        [ResourceType.GitRepository] = PermissionCapabilitySet.Create(),
+        [ResourceType.GitAccount] = PermissionCapabilitySet.Create(),
+        [ResourceType.Registry] = PermissionCapabilitySet.Create(),
+        [ResourceType.Alert] = PermissionCapabilitySet.Create(),
+        [ResourceType.AlertChannel] = PermissionCapabilitySet.Create(),
+     };
 
     public static bool IsAllowed(
         ResourceType resourceType,
