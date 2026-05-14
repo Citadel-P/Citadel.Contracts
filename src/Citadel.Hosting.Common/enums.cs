@@ -28,10 +28,11 @@ public enum PermissionLevel
 public enum SpecificPermission
 {
     None = 0,
-    Apply = 1 << 0,
-    Logs = 1 << 1,
-    Terminal = 1 << 2,
+    Logs = 1 << 0,
+    Inspect = 1 << 1,
+    Apply = 1 << 2,
     Pull = 1 << 3,
+    Terminal = 1 << 4,
 }
 
 public enum ResourceAction
