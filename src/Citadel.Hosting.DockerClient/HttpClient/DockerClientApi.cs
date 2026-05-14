@@ -12582,7 +12582,7 @@ namespace Hosting.DockerClient
         public ICollection<string> Groups { get; set; }
 
         /// <summary>
-        /// Security options for the container
+        /// GrpcRequestMetadata options for the container
         /// </summary>
 
         [JsonPropertyName("Privileges")]
