@@ -1,8 +1,12 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Google.Protobuf;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NSec.Cryptography;
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Channels;
 
 namespace Hosting.Common;
@@ -235,5 +239,58 @@ public static class Helpers
             Exception = ex
         };
         await problemDetailsService.WriteAsync(problemDetails);
+    }
+
+    public static class RequestSigning
+    {
+        private const int FixedSize = Constants.GrpcRequestMetadata.TimestampSize +
+                                      Constants.GrpcRequestMetadata.NonceSize +
+                                      Constants.GrpcRequestMetadata.Sha256Size;
+
+        private static readonly ConcurrentDictionary<string, byte[]> MethodCache = new();
+
+        public static byte[] BuildSignedPayload(
+        long timestamp,
+        ReadOnlySpan<byte> nonce,
+        string method,
+        ReadOnlySpan<byte> bodyHash)
+        {
+            byte[] methodBytes =
+                MethodCache.GetOrAdd(
+                    method,
+                    static m => Encoding.UTF8.GetBytes(m));
+
+            byte[] payload =
+                GC.AllocateUninitializedArray<byte>(
+                    FixedSize + methodBytes.Length);
+
+            Span<byte> span = payload;
+
+            BinaryPrimitives.WriteInt64LittleEndian(
+                span[..8],
+                timestamp);
+
+            nonce.CopyTo(span.Slice(8, Constants.GrpcRequestMetadata.NonceSize));
+
+            methodBytes.CopyTo(span.Slice(24, methodBytes.Length));
+
+            bodyHash.CopyTo(span[(24 + methodBytes.Length)..]);
+
+            return payload;
+        }
+
+        public static byte[] ComputeSha256(IMessage message)
+        {
+            using var sha = SHA256.Create();
+
+            using var cryptoStream =
+                new CryptoStream(Stream.Null, sha, CryptoStreamMode.Write);
+
+            message.WriteTo(cryptoStream);
+
+            cryptoStream.FlushFinalBlock();
+
+            return sha.Hash!;
+        }
     }
 }

@@ -18,6 +18,20 @@ public static class Constants
         public static string ContainersGroup(Guid platformId) => $"containers:{platformId}";
         public static string ImagesGroup(Guid platformId) => $"images:{platformId}";
     }
+
+    public static class GrpcRequestMetadata
+    {
+        public const string TimestampHeaderKey = "x-timestamp-bin";
+        public const string NonceHeaderKey = "x-nonce-bin";
+        public const string ContentHashHeaderKey = "x-content-sha256-bin";
+        public const string SignatureHeaderKey = "x-signature-bin";
+
+        public const int TimestampSize = sizeof(long);
+        public const int NonceSize = 16;
+        public const int Sha256Size = 32;
+
+        public const int AllowedClockSkewSeconds = 60;
+    }
     
     public const string LocalDockerHostUrl = "http://localhost.docker";
     public const string JwtFilePath = "./data/jwtsecret";
