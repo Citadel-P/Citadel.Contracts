@@ -14,4 +14,12 @@ public interface IPermissionService
         SpecificPermission specificPermission,
         Guid? resourceId,
         CancellationToken ct);
+
+    Task<bool> HasPermissionForAllAsync(
+        Guid userId,
+        ResourceType resourceType,
+        PermissionLevel permissionLevel,
+        SpecificPermission specificPermission,
+        Guid[] resourceIds,
+        CancellationToken ct);
 }

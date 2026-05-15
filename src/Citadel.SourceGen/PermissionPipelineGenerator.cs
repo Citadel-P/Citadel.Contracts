@@ -69,15 +69,21 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                 }
 
                 var resourceIdProp = type.GetMembers()
-                    .OfType<IPropertySymbol>()
-                    .FirstOrDefault(p =>
-                        (p.Name == "Id" || p.Name == "PlatformId") &&
-                        p.Type.ToDisplayString() == "System.Guid");
+                    .OfType<IPropertySymbol>();
+
+                IPropertySymbol? singleIdProp = resourceIdProp
+                    .FirstOrDefault(p => (p.Name == "Id" || p.Name == "PlatformId") && p.Type.ToDisplayString() == "System.Guid");
+
+                IPropertySymbol? collectionProp = resourceIdProp
+                    .FirstOrDefault(p => (p.Name == "Ids" || p.Name == "PlatformIds") && IsGuidCollection(p.Type));
+
+                var resourceIdProperty = singleIdProp ?? collectionProp;
 
                 models.Add(new Model(
                     type.ToDisplayString(),
                     requirements,
-                    resourceIdProp?.Name));
+                    resourceIdProperty?.Name,
+                    collectionProp is not null));
             }
 
             Generate(spc, models);
@@ -111,24 +117,52 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
         CancellationToken ct)
     {");
 
-        foreach (var m in models)
-        {
-            sb.AppendLine($"        if (request is {m.TypeName})");
-            sb.AppendLine("        {");
-            sb.AppendLine($"            var typedRequest = ({m.TypeName})(object)request!;");
-
-            if (m.ResourceIdPropertyName is not null)
-                sb.AppendLine($"            var resourceId = typedRequest.{m.ResourceIdPropertyName};");
-            else
-                sb.AppendLine("            Guid? resourceId = null;");
-
-            foreach (var req in m.Requirements)
+            foreach (var m in models)
             {
-                var failureMessage = req.SpecificPermission == "None"
-                    ? $"Missing permission [{req.PermissionLevel}] on [{req.ResourceType}]"
-                    : $"Missing permission [{req.PermissionLevel}] with specific [{req.SpecificPermission}] on [{req.ResourceType}]";
+                sb.AppendLine($"        if (request is {m.TypeName})");
+                sb.AppendLine("        {");
+                sb.AppendLine($"            var typedRequest = ({m.TypeName})(object)request!;");
 
-                sb.AppendLine($@"
+                if (m.ResourceIdPropertyName is not null)
+                {
+                    if (m.IsCollection)
+                    {
+                        // ensure we pass a Guid[] to the runtime HasPermissionForAllAsync overload
+                        sb.AppendLine($"            var resourceIds = typedRequest.{m.ResourceIdPropertyName} is System.Guid[] idsArr ? idsArr : (typedRequest.{m.ResourceIdPropertyName} ?? System.Array.Empty<Guid>()).ToArray();");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"            var resourceId = typedRequest.{m.ResourceIdPropertyName};");
+                    }
+                }
+                else
+                {
+                    sb.AppendLine("            Guid? resourceId = null;");
+                }
+
+                foreach (var req in m.Requirements)
+                {
+                    var failureMessage = req.SpecificPermission == "None"
+                        ? $"Missing permission [{req.PermissionLevel}] on [{req.ResourceType}]"
+                        : $"Missing permission [{req.PermissionLevel}] with specific [{req.SpecificPermission}] on [{req.ResourceType}]";
+
+                    if (m.ResourceIdPropertyName is not null && m.IsCollection)
+                    {
+                        sb.AppendLine($@"
+            if (!await permissionService.HasPermissionForAllAsync(
+                userId,
+                ResourceType.{req.ResourceType},
+                PermissionLevel.{req.PermissionLevel},
+                SpecificPermission.{req.SpecificPermission},
+                resourceIds,
+                ct))
+            {{
+                return Result.Failure(new ForbiddenError(""{failureMessage}""));
+            }}");
+                    }
+                    else
+                    {
+                        sb.AppendLine($@"
             if (!await permissionService.HasPermissionAsync(
                 userId,
                 ResourceType.{req.ResourceType},
@@ -139,11 +173,12 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
             {{
                 return Result.Failure(new ForbiddenError(""{failureMessage}""));
             }}");
-            }
+                    }
+                }
 
-            sb.AppendLine("            return Result.Success();");
-            sb.AppendLine("        }");
-        }
+                sb.AppendLine("            return Result.Success();");
+                sb.AppendLine("        }");
+            }
 
         sb.AppendLine("        return Result.Success();");
         sb.AppendLine("    }");
@@ -173,11 +208,34 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
         return argument.Value.ToString()!;
     }
 
-    private sealed class Model(string typeName, List<PermissionPipelineGenerator.Requirement> requirements, string? resourceIdPropertyName)
+    private static bool IsGuidCollection(ITypeSymbol type)
+    {
+        if (type is IArrayTypeSymbol arrayType)
+        {
+            return arrayType.ElementType.ToDisplayString() == "System.Guid";
+        }
+
+        if (type is INamedTypeSymbol namedType)
+        {
+            if (namedType.ToDisplayString() == "System.Collections.Generic.IEnumerable<System.Guid>")
+                return true;
+
+            foreach (var iface in namedType.AllInterfaces)
+            {
+                if (iface.ToDisplayString() == "System.Collections.Generic.IEnumerable<System.Guid>")
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private sealed class Model(string typeName, List<PermissionPipelineGenerator.Requirement> requirements, string? resourceIdPropertyName, bool isCollection)
     {
         public string TypeName { get; } = typeName;
         public List<Requirement> Requirements { get; } = requirements;
         public string? ResourceIdPropertyName { get; } = resourceIdPropertyName;
+        public bool IsCollection { get; } = isCollection;
     }
 
     private sealed class Requirement(string resourceType, string permissionLevel, string specificPermission)
