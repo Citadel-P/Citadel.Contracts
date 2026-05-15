@@ -20,9 +20,9 @@ public enum ResourceType
 
 public enum PermissionLevel
 {
-    Read,
-    Write,
-    Execute,
+    Read = 1 << 0,
+    Write = 1 << 1,
+    Execute = 1 << 2,
 }
 
 public enum SpecificPermission
