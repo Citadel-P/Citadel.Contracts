@@ -22,12 +22,10 @@ public static class PermissionMatrix
             (SpecificPermission.Apply, PermissionLevel.Read),
             (SpecificPermission.Logs, PermissionLevel.Read),
             (SpecificPermission.Terminal, PermissionLevel.Read),
-            (SpecificPermission.Pull, PermissionLevel.Read),
             (SpecificPermission.Inspect, PermissionLevel.Read)),
         [ResourceType.Stack] = PermissionCapabilitySet.Create(
             (SpecificPermission.Apply, PermissionLevel.Read),
             (SpecificPermission.Logs, PermissionLevel.Read),
-            (SpecificPermission.Pull, PermissionLevel.Read),
             (SpecificPermission.Inspect, PermissionLevel.Read)),
         [ResourceType.GitRepository] = PermissionCapabilitySet.Create(),
         [ResourceType.GitAccount] = PermissionCapabilitySet.Create(),
