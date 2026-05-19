@@ -1,5 +1,6 @@
 ﻿using LightResults;
 using System.Security.Claims;
+using Hosting.Common.Attributes;
 
 namespace Hosting.Common.Pipelines.Interfaces;
 
@@ -7,19 +8,12 @@ public interface IPermissionService
 {
     Task<Result> EnforceAsync<TMessage>(TMessage message, ClaimsPrincipal user, CancellationToken cancellationToken = default) where TMessage : notnull;
 
-    Task<bool> HasPermissionAsync(
+    // Legacy authorization methods are preserved for compatibility but should route to ResolvePermissionsAsync.
+    Task<PermissionMetadata> ResolvePermissionsAsync(
         Guid userId,
         ResourceType resourceType,
-        PermissionLevel permissionLevel,
-        SpecificPermission specificPermission,
         Guid? resourceId,
-        CancellationToken ct);
-
-    Task<bool> HasPermissionForAllAsync(
-        Guid userId,
-        ResourceType resourceType,
-        PermissionLevel permissionLevel,
-        SpecificPermission specificPermission,
-        Guid[] resourceIds,
-        CancellationToken ct);
+        CancellationToken ct = default);
+    // Note: legacy HasPermission* methods removed from the contract. Use ResolvePermissionsAsync
+    // and PermissionMetadata.Has(...) instead for runtime checks.
 }

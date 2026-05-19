@@ -98,6 +98,7 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
         sb.AppendLine("using System.Threading;");
         sb.AppendLine("using System.Threading.Tasks;");
         sb.AppendLine("using Hosting.Common;");
+        sb.AppendLine("using Hosting.Common.Attributes;");
         sb.AppendLine("using Hosting.Common.ErrorTypes;");
         sb.AppendLine("using Hosting.Common.Pipelines.Interfaces;");
         sb.AppendLine("using LightResults;");
@@ -123,11 +124,11 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                 sb.AppendLine("        {");
                 sb.AppendLine($"            var typedRequest = ({m.TypeName})(object)request!;");
 
-                if (m.ResourceIdPropertyName is not null)
+                    if (m.ResourceIdPropertyName is not null)
                 {
                     if (m.IsCollection)
                     {
-                        // ensure we pass a Guid[] to the runtime HasPermissionForAllAsync overload
+                        // collections are represented as Guid[] at runtime; ensure we have a Guid[] instance
                         sb.AppendLine($"            var resourceIds = typedRequest.{m.ResourceIdPropertyName} is System.Guid[] idsArr ? idsArr : (typedRequest.{m.ResourceIdPropertyName} ?? System.Array.Empty<Guid>()).ToArray();");
                     }
                     else
@@ -149,27 +150,20 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                     if (m.ResourceIdPropertyName is not null && m.IsCollection)
                     {
                         sb.AppendLine($@"
-            if (!await permissionService.HasPermissionForAllAsync(
-                userId,
-                ResourceType.{req.ResourceType},
-                PermissionLevel.{req.PermissionLevel},
-                SpecificPermission.{req.SpecificPermission},
-                resourceIds,
-                ct))
+            foreach (var rid in resourceIds)
             {{
-                return Result.Failure(new ForbiddenError(""{failureMessage}""));
+                var metadata = await permissionService.ResolvePermissionsAsync(userId, ResourceType.{req.ResourceType}, rid, ct);
+                if (!metadata.Has(PermissionLevel.{req.PermissionLevel}, SpecificPermission.{req.SpecificPermission}))
+                {{
+                    return Result.Failure(new ForbiddenError(""{failureMessage}""));
+                }}
             }}");
                     }
                     else
                     {
                         sb.AppendLine($@"
-            if (!await permissionService.HasPermissionAsync(
-                userId,
-                ResourceType.{req.ResourceType},
-                PermissionLevel.{req.PermissionLevel},
-                SpecificPermission.{req.SpecificPermission},
-                resourceId,
-                ct))
+            var metadata = await permissionService.ResolvePermissionsAsync(userId, ResourceType.{req.ResourceType}, resourceId, ct);
+            if (!metadata.Has(PermissionLevel.{req.PermissionLevel}, SpecificPermission.{req.SpecificPermission}))
             {{
                 return Result.Failure(new ForbiddenError(""{failureMessage}""));
             }}");

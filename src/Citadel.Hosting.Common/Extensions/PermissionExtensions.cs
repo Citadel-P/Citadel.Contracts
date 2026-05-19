@@ -15,18 +15,6 @@ public static class PermissionExtensions
         return false;
     }
 
-    public static bool HasPermission(this ClaimsPrincipal user, string permission)
-    {
-        foreach (var claim in user.Claims)
-        {
-            if (string.Equals(claim.Type, "permissions", StringComparison.OrdinalIgnoreCase)
-                && claim.Value.IndexOf(permission, StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 
     public static Guid GetActorId(this ClaimsPrincipal user)
     {

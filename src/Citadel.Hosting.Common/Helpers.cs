@@ -1,4 +1,5 @@
 ﻿using Google.Protobuf;
+using Hosting.Common.Attributes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NSec.Cryptography;
@@ -293,4 +294,16 @@ public static class Helpers
             return sha.Hash!;
         }
     }
+
+    public static readonly PermissionMetadata AdminPermissions =
+            new(
+                PermissionLevel.Read |
+                PermissionLevel.Write |
+                PermissionLevel.Execute,
+
+                SpecificPermission.Logs |
+                SpecificPermission.Inspect |
+                SpecificPermission.Apply |
+                SpecificPermission.Pull |
+                SpecificPermission.Terminal);
 }
