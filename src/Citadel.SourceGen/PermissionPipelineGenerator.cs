@@ -95,6 +95,7 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
         var sb = new StringBuilder();
 
         sb.AppendLine("using System;");
+        sb.AppendLine("using System.Linq;");
         sb.AppendLine("using System.Threading;");
         sb.AppendLine("using System.Threading.Tasks;");
         sb.AppendLine("using Hosting.Common;");
@@ -110,8 +111,7 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
         sb.AppendLine("internal static class PermissionPipeline");
         sb.AppendLine("{");
 
-        sb.AppendLine(@"
-    public static async Task<Result> Enforce<TRequest>(
+        sb.AppendLine(@"    public static async Task<Result> Enforce<TRequest>(
         TRequest request,
         Guid userId,
         IPermissionService permissionService,
@@ -150,10 +150,11 @@ public sealed class PermissionPipelineGenerator : IIncrementalGenerator
                     if (m.ResourceIdPropertyName is not null && m.IsCollection)
                     {
                         sb.AppendLine($@"
+            if (resourceIds.Length == 0) {{ return Result.Success(); }}
+            var metadataMap = await permissionService.ResolvePermissionsAsyncForIds(userId, ResourceType.{req.ResourceType}, resourceIds, ct);
             foreach (var rid in resourceIds)
             {{
-                var metadata = await permissionService.ResolvePermissionsAsync(userId, ResourceType.{req.ResourceType}, rid, ct);
-                if (!metadata.Has(PermissionLevel.{req.PermissionLevel}, SpecificPermission.{req.SpecificPermission}))
+                if (!metadataMap.TryGetValue(rid, out var metadata) || !metadata.Has(PermissionLevel.{req.PermissionLevel}, SpecificPermission.{req.SpecificPermission}))
                 {{
                     return Result.Failure(new ForbiddenError(""{failureMessage}""));
                 }}
