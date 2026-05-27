@@ -1,13 +1,14 @@
 ﻿using LightResults;
-using System.Security.Claims;
-using System.Collections.Generic;
 using Hosting.Common.Attributes;
 
 namespace Hosting.Common.Pipelines.Interfaces;
 
 public interface IPermissionService
 {
-    Task<Result> EnforceAsync<TMessage>(TMessage message, ClaimsPrincipal user, CancellationToken cancellationToken = default) where TMessage : notnull;
+    Task<Result> EnforceAsync<TMessage>(
+        TMessage message, 
+        Guid userId, 
+        CancellationToken cancellationToken = default) where TMessage : notnull;
 
     Task<PermissionMetadata> ResolvePermissionsAsync(
         Guid userId,

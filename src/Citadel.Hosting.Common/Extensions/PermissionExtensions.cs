@@ -5,17 +5,6 @@ namespace Hosting.Common.Extensions;
 
 public static class PermissionExtensions
 {
-    public static bool IsAdmin(this ClaimsPrincipal user)
-    {
-        foreach (var role in user.Claims)
-        {
-            if (role.Type == ClaimTypes.Role && string.Equals(role.Value, "admin", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
-
     public static Guid GetActorId(this ClaimsPrincipal user)
     {
         var actorIdClaim = user.FindFirst("actorId") 
@@ -30,6 +19,6 @@ public static class PermissionExtensions
             ?? user.FindFirst(ClaimTypes.NameIdentifier)
             ?? throw new ArgumentNullException("UserId claim is missing");
 
-        return Guid.Parse(userIdClaim.Value);
+        return Guid.Parse(userIdClaim.Value);   
     }
 }

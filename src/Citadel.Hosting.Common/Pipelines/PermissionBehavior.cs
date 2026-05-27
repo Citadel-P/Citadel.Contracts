@@ -1,36 +1,35 @@
-﻿using Hosting.Common.ErrorTypes;
-using Hosting.Common.Extensions;
+﻿using Hosting.Common.Abstraction;
+using Hosting.Common.ErrorTypes;
 using Hosting.Common.Pipelines.Interfaces;
 using Mediator;
-using Microsoft.AspNetCore.Http;
 
 namespace Hosting.Common.Pipelines;
 
 public sealed class PermissionBehavior<TMessage, TResponse>(
-    IHttpContextAccessor contextAccessor,
     IPermissionService permissionService,
+    IUserContextAccessor userContextAccessor,
     IErrorFactoryProvider errorFactoryProvider) : IPipelineBehavior<TMessage, TResponse> 
     where TMessage : notnull, IMessage
 {
     public async ValueTask<TResponse> Handle(TMessage message, MessageHandlerDelegate<TMessage, TResponse> next, CancellationToken cancellationToken)
     {
-        var user = (contextAccessor.HttpContext?.User);
+        var user = userContextAccessor.Current;
         if (user is null)
         {
             return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), new UnauthorizedError("Missing user context"));
         }
 
-        if (user.Identity?.IsAuthenticated != true)
+        if (user.IsAuthenticated != true)
         {
             return await next(message, cancellationToken);
         }
 
-        if (user.IsAdmin())
+        if (user.IsAdmin)
         {
             return await next(message, cancellationToken);
         }
 
-        var result = await permissionService.EnforceAsync(message, user, cancellationToken);
+        var result = await permissionService.EnforceAsync(message, user.UserId, cancellationToken);
         if (result.IsFailure(out var error))
         {
             return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), error);
