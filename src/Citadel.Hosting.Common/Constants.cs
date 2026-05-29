@@ -67,4 +67,12 @@ public static class Constants
 
         return string.Concat(version.AsSpan(0, dot1), ".", span[..end]);
     }
+
+    public static class CacheKeys
+    {
+        public static string ActorScope(Guid userId) => $"actor-scope:{userId}";
+        public static string PermIndex(Guid userId) => $"perm-index:{userId}";
+        public static string Permission(Guid userId, int resourceType, string resourceId) => $"perm:{userId}:{resourceType}:{resourceId}";
+        public static string UserRoles(Guid userId) => $"user-roles:{userId}";
+    }
 }
