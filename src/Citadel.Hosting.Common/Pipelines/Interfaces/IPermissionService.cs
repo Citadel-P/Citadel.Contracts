@@ -21,4 +21,5 @@ public interface IPermissionService
         ResourceType resourceType,
         Guid[] resourceIds,
         CancellationToken ct = default);
+    
 }
