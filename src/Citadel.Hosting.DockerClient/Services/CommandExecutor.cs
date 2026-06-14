@@ -4,13 +4,13 @@ using Polly.Timeout;
 
 namespace Hosting.DockerClient.Services;
 
-public interface IProcessService
+public interface ICommandExecutor
 {
     Task<ProcessExecutionResult> ExecuteAsync(string fileName, IEnumerable<string> arguments,
         IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, CancellationToken cancellationToken = default);
 
     IAsyncEnumerable<ProcessOutput> StreamAsync(string fileName, IEnumerable<string> arguments,
-        IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, CancellationToken cancellationToken = default);
+        IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, string? dockerConfigDirectory = null, CancellationToken cancellationToken = default);
 }
 
 public sealed record ProcessExecutionResult(int ExitCode, string StandardOutput, string StandardError)
@@ -18,9 +18,9 @@ public sealed record ProcessExecutionResult(int ExitCode, string StandardOutput,
     public bool IsSuccess => ExitCode == 0;
 }
 
-public sealed record ProcessOutput(string? StdOut, string? StdErr, bool IsCompleted);
+public sealed record ProcessOutput(string? StdOut, string? StdErr, int? ExitCode = null);
 
-internal sealed class ProcessService : IProcessService
+internal sealed class CommandExecutor : ICommandExecutor
 {
     private static readonly AsyncPolicy<ProcessExecutionResult> TimeoutPolicy =
         Policy.TimeoutAsync<ProcessExecutionResult>(TimeSpan.FromSeconds(120));
@@ -68,11 +68,12 @@ internal sealed class ProcessService : IProcessService
     }
 
     public async IAsyncEnumerable<ProcessOutput> StreamAsync(
-    string fileName,
-    IEnumerable<string> arguments,
-    IDictionary<string, string>? environmentVariables = null,
-    string? workingDirectory = null,
-    [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        string fileName,
+        IEnumerable<string> arguments,
+        IDictionary<string, string>? environmentVariables = null,
+        string? workingDirectory = null,
+        string? dockerConfigDirectory = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var args = arguments as string[] ?? [.. arguments];
 
@@ -83,8 +84,13 @@ internal sealed class ProcessService : IProcessService
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
-            CreateNoWindow = true,
+            CreateNoWindow = true
         };
+
+        if (!string.IsNullOrEmpty(dockerConfigDirectory))
+        {
+            startInfo.Environment["DOCKER_CONFIG"] = dockerConfigDirectory;
+        }
 
         foreach (var arg in args)
             startInfo.ArgumentList.Add(arg);
@@ -110,7 +116,7 @@ internal sealed class ProcessService : IProcessService
 
             await process.WaitForExitAsync(cancellationToken);
 
-            yield return new ProcessOutput(null, null, IsCompleted: true);
+            yield return new ProcessOutput(null, null, ExitCode: process.ExitCode);
         }
         finally
         {
@@ -185,35 +191,54 @@ internal sealed class ProcessService : IProcessService
             if (line is null)
                 yield break;
 
-            yield return new ProcessOutput(line, null, false);
+            yield return new ProcessOutput(line, null, null);
         }
     }
 
     private static async IAsyncEnumerable<ProcessOutput> MergeAsync(
-        IAsyncEnumerable<ProcessOutput> stdout,
-        IAsyncEnumerable<ProcessOutput> stderr,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    IAsyncEnumerable<ProcessOutput> stdout,
+    IAsyncEnumerable<ProcessOutput> stderr,
+    [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var outEnum = stdout.GetAsyncEnumerator(ct);
         var errEnum = stderr.GetAsyncEnumerator(ct);
 
         try
         {
+            Task<bool>? outTask = null;
+            Task<bool>? errTask = null;
+
             while (true)
             {
-                var outTask = outEnum.MoveNextAsync().AsTask();
-                var errTask = errEnum.MoveNextAsync().AsTask();
+                outTask ??= outEnum.MoveNextAsync().AsTask();
+                errTask ??= errEnum.MoveNextAsync().AsTask();
 
                 var completed = await Task.WhenAny(outTask, errTask);
 
-                if (completed == outTask && outTask.Result)
-                    yield return outEnum.Current;
-
-                if (completed == errTask && errTask.Result)
-                    yield return new ProcessOutput(null, errEnum.Current.StdOut, false);
-
-                if (!outTask.Result && !errTask.Result)
-                    break;
+                if (completed == outTask)
+                {
+                    if (await outTask)
+                    {
+                        yield return outEnum.Current;
+                        outTask = null;
+                    }
+                    else if (errTask is not null && await errTask == false)
+                    {
+                        break;
+                    }
+                }
+                else 
+                {
+                    if (await errTask)
+                    {
+                        yield return new ProcessOutput(null, errEnum.Current.StdOut, null);
+                        errTask = null;
+                    }
+                    else if (outTask is not null && await outTask == false)
+                    {
+                        break;
+                    }
+                }
             }
         }
         finally

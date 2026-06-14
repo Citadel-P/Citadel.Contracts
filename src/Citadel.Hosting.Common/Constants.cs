@@ -4,9 +4,11 @@ public static class Constants
 {
     public static class WellKnownSignalRGroups
     {
+        public static string StacksGroup => "stacks";
         public static string PlatformsGroup => "platforms";
         public static string DeploymentsGroup => "deployments";
         public static string GitRepositoriesGroup => "git-repositories";
+        public static string StackGroup(Guid stackId) => $"stack:{stackId}";
         public static string GitRepoGroup(Guid gitRepoId) => $"git-repo:{gitRepoId}";
         public static string DeploymentGroup(Guid deploymentId) => $"deployment:{deploymentId}";
         public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon:{platformId}";
