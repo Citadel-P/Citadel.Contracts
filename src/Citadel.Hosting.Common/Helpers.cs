@@ -295,6 +295,51 @@ public static class Helpers
         }
     }
 
+    public static string RemoveAnsiSequences(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+            return input;
+
+        Span<char> buffer = input.Length <= 1024
+            ? stackalloc char[input.Length]
+            : new char[input.Length];
+
+        int output = 0;
+
+        for (int i = 0; i < input.Length; i++)
+        {
+            if (input[i] == '\u001B') // ESC
+            {
+                i++;
+
+                if (i >= input.Length)
+                    break;
+
+                if (input[i] == '[')
+                {
+                    i++;
+
+                    while (i < input.Length)
+                    {
+                        char c = input[i];
+
+                        if ((c >= 'A' && c <= 'Z') ||
+                            (c >= 'a' && c <= 'z'))
+                        {
+                            break;
+                        }
+
+                        i++;
+                    }
+                    continue;
+                }
+                continue;
+            }
+            buffer[output++] = input[i];
+        }
+        return new string(buffer[..output]);
+    }
+
     public static readonly PermissionMetadata AdminPermissions =
             new(
                 PermissionLevel.Read |

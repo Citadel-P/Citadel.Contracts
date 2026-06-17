@@ -1,5 +1,4 @@
 ﻿using System.Net;
-using Hosting.DockerClient.Compose.Planner;
 using Hosting.DockerClient.Factories;
 using Hosting.DockerClient.Serializer;
 using Hosting.DockerClient.Services;
@@ -33,6 +32,7 @@ public static class Configuration
             .AddSingleton<IDockerConnection, DockerConnection>()
             .AddSingleton<ICacheService, CacheService>()
             .AddSingleton<IImageService, ImageService>()
+            .AddSingleton<IStackService, StackService>()
             .AddSingleton<IStreamService, StreamService>()
             .AddSingleton<IVolumeService, VolumeService>()
             .AddSingleton<INetworkService, NetworkService>()
@@ -41,8 +41,7 @@ public static class Configuration
             .AddSingleton<IContainerService, ContainerService>()
             .AddSingleton<IDeploymentService, DeploymentService>()
             .AddSingleton<IMonitorEventsService, MonitorEventsService>()
-            .AddHostedService(sp => (MonitorEventsService)sp.GetRequiredService<IMonitorEventsService>())
-            .AddSingleton<IDeploymentPlanner, DeploymentPlanner>();
+            .AddHostedService(sp => (MonitorEventsService)sp.GetRequiredService<IMonitorEventsService>());
 
         return services;
     }
