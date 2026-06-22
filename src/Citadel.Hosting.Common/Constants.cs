@@ -9,11 +9,13 @@ public static class Constants
         public static string DeploymentsGroup => "deployments";
         public static string GitRepositoriesGroup => "git-repositories";
         public static string StackGroup(Guid stackId) => $"stack:{stackId}";
+        public static string StackInfoGroup(Guid stackId) => $"stack-info:{stackId}";
         public static string GitRepoGroup(Guid gitRepoId) => $"git-repo:{gitRepoId}";
         public static string DeploymentGroup(Guid deploymentId) => $"deployment:{deploymentId}";
         public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon:{platformId}";
         public static string ContainerInfoGroup(string containerId) => $"container-info:{containerId}";
         public static string ContainerLogGroup(string containerId) => $"container-log:{containerId}";
+        public static string StackLogGroup(Guid stackId) => $"stack-log:{stackId}";
         public static string ActivityGroup(Guid resourceId) => $"activity:{resourceId}";
         public static string AlertEventsGroup => "alert-events";
         public static string ContainerExecGroup(string containerId, string sessionId) => $"container-exec:{containerId}:{sessionId}";
