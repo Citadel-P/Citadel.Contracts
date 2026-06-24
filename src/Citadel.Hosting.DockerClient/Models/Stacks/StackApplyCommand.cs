@@ -12,7 +12,9 @@ public sealed record StackApplyCommand(
     bool DestroyBeforeDeploy,
     IReadOnlyList<string>? EnvironmentVariables,
     StackCommand? PreDeploy,
-    StackCommand? PostDeploy);
+    StackCommand? PostDeploy,
+    IReadOnlyList<string>? ServiceNames = null,
+    bool PullImages = false);
 
 public abstract record StackSpec(
     string? ProjectName,
