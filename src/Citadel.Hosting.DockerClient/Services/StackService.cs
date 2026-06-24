@@ -57,7 +57,9 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
         var processEnvironment = BuildProcessEnvironment(applyCommand.EnvironmentVariables);
 
-        if (applyCommand.DestroyBeforeDeploy)
+        var isServiceScopedApply = applyCommand.ServiceNames is { Count: > 0 };
+
+        if (applyCommand.DestroyBeforeDeploy && !isServiceScopedApply)
         {
             yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
 
@@ -115,6 +117,8 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             composeFilePath,
             envFilePath,
             applyCommand.ProjectName,
+            applyCommand.ServiceNames,
+            applyCommand.PullImages,
             workingDirectory,
             processEnvironment,
             dockerConfigDirectory,
@@ -154,6 +158,8 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         string composeFilePath,
         string? envFilePath,
         string? projectName,
+        IReadOnlyList<string>? serviceNames,
+        bool pullImages,
         string workingDirectory,
         Dictionary<string, string> environmentVariables,
         string? dockerConfigDirectory,
@@ -163,7 +169,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
         await foreach (var output in commandExecutor.StreamAsync(
             DockerExecutable,
-            BuildComposeUpArguments(composeFilePath, envFilePath, projectName),
+            BuildComposeUpArguments(composeFilePath, envFilePath, projectName, serviceNames, pullImages),
             environmentVariables,
             workingDirectory,
             dockerConfigDirectory,
@@ -224,7 +230,12 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         }
     }
 
-    private static string[] BuildComposeUpArguments(string composeFilePath, string? envFilePath, string? projectName)
+    private static string[] BuildComposeUpArguments(
+        string composeFilePath,
+        string? envFilePath,
+        string? projectName,
+        IReadOnlyList<string>? serviceNames,
+        bool pullImages)
     {
         var args = new List<string>
         {
@@ -247,6 +258,16 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
         args.Add("up");
         args.Add("-d");
+        if (pullImages)
+        {
+            args.Add("--pull");
+            args.Add("always");
+        }
+
+        if (serviceNames is { Count: > 0 })
+        {
+            args.AddRange(serviceNames.Where(serviceName => !string.IsNullOrWhiteSpace(serviceName)));
+        }
 
         return [.. args];
     }
