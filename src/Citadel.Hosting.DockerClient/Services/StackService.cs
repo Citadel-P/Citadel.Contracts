@@ -19,24 +19,59 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
     public async IAsyncEnumerable<StackApplyResult> ApplyStreamAsync(StackApplyCommand applyCommand, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var workingDirectory = Path.Combine(Constants.StacksDir, SanitizeSegment(applyCommand.StackName));
+        var isSourceBackedApply = !string.IsNullOrWhiteSpace(applyCommand.SourceWorkingDirectory)
+            && applyCommand.SourceComposeFilePaths is { Count: > 0 };
+
+        var workingDirectory = isSourceBackedApply
+            ? Path.GetFullPath(applyCommand.SourceWorkingDirectory!)
+            : Path.Combine(Constants.StacksDir, SanitizeSegment(applyCommand.StackName));
         Directory.CreateDirectory(workingDirectory);
 
-        var composeFilePath = Path.Combine(workingDirectory, ComposeFileName);
-
         var encodingWithoutBOM = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        await System.IO.File.WriteAllTextAsync(
-            composeFilePath,
-            applyCommand.ComposeFileContent,
-            encodingWithoutBOM,
-            cancellationToken);
+        var generatedFilesDirectory = isSourceBackedApply
+            ? Path.GetFullPath(applyCommand.GeneratedFilesDirectory ?? Path.Combine(workingDirectory, ".citadel"))
+            : workingDirectory;
+        Directory.CreateDirectory(generatedFilesDirectory);
+
+        IReadOnlyList<string> composeFilePaths;
+        if (isSourceBackedApply)
+        {
+            var sourceComposeFilePaths = applyCommand.SourceComposeFilePaths!
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(Path.GetFullPath)
+                .ToList();
+
+            if (!string.IsNullOrWhiteSpace(applyCommand.LabelsOverrideFilePath))
+            {
+                sourceComposeFilePaths.Add(Path.GetFullPath(applyCommand.LabelsOverrideFilePath));
+            }
+
+            composeFilePaths = sourceComposeFilePaths;
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(applyCommand.ComposeFileContent))
+            {
+                yield return StackApplyResult.StdErr("Compose file content is required.");
+                yield break;
+            }
+
+            var composeFilePath = Path.Combine(workingDirectory, ComposeFileName);
+            await System.IO.File.WriteAllTextAsync(
+                composeFilePath,
+                applyCommand.ComposeFileContent,
+                encodingWithoutBOM,
+                cancellationToken);
+
+            composeFilePaths = [composeFilePath];
+        }
 
         string? envFilePath = null;
 
         if (applyCommand.EnvironmentVariables is { Count: > 0 })
         {
             envFilePath = Path.Combine(
-                workingDirectory,
+                generatedFilesDirectory,
                 string.IsNullOrWhiteSpace(applyCommand.EnvironmentFilePath)
                     ? ".env"
                     : applyCommand.EnvironmentFilePath);
@@ -63,7 +98,11 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         {
             yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
 
-            await foreach (var result in RunDockerComposeDownAsync(composeFilePath, cancellationToken))
+            await foreach (var result in RunDockerComposeDownAsync(
+                new ComposeInvocation(composeFilePaths, envFilePath, applyCommand.ProjectName, workingDirectory),
+                workingDirectory,
+                processEnvironment,
+                cancellationToken))
             {
                 yield return result;
 
@@ -102,7 +141,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         {
             yield return StackApplyResult.SystemMessage($"Setting up registry config for: {applyCommand.RegistryName}...");
 
-            dockerConfigDirectory = Path.Combine(workingDirectory, DockerConfigDirectory);
+            dockerConfigDirectory = Path.Combine(generatedFilesDirectory, DockerConfigDirectory);
 
             Directory.CreateDirectory(dockerConfigDirectory);
 
@@ -114,9 +153,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         }
 
         await foreach (var result in RunDockerComposeUpAsync(
-            composeFilePath,
-            envFilePath,
-            applyCommand.ProjectName,
+            new ComposeInvocation(composeFilePaths, envFilePath, applyCommand.ProjectName, workingDirectory),
             applyCommand.ServiceNames,
             applyCommand.PullImages,
             workingDirectory,
@@ -155,9 +192,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
     }
 
     private async IAsyncEnumerable<StackApplyResult> RunDockerComposeUpAsync(
-        string composeFilePath,
-        string? envFilePath,
-        string? projectName,
+        ComposeInvocation compose,
         IReadOnlyList<string>? serviceNames,
         bool pullImages,
         string workingDirectory,
@@ -169,7 +204,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
         await foreach (var output in commandExecutor.StreamAsync(
             DockerExecutable,
-            BuildComposeUpArguments(composeFilePath, envFilePath, projectName, serviceNames, pullImages),
+            BuildComposeUpArguments(compose, serviceNames, pullImages),
             environmentVariables,
             workingDirectory,
             dockerConfigDirectory,
@@ -198,14 +233,18 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
     }
 
     private async IAsyncEnumerable<StackApplyResult> RunDockerComposeDownAsync(
-        string composeFilePath, 
+        ComposeInvocation compose,
+        string workingDirectory,
+        Dictionary<string, string> environmentVariables,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         int? finalExitCode = null;
 
         await foreach (var output in commandExecutor.StreamAsync(
             DockerExecutable,
-            BuildComposeDownArguments(composeFilePath),
+            BuildComposeDownArguments(compose),
+            environmentVariables,
+            workingDirectory,
             cancellationToken: cancellationToken))
         {
             if (!string.IsNullOrWhiteSpace(output.StdOut))
@@ -231,30 +270,11 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
     }
 
     private static string[] BuildComposeUpArguments(
-        string composeFilePath,
-        string? envFilePath,
-        string? projectName,
+        ComposeInvocation compose,
         IReadOnlyList<string>? serviceNames,
         bool pullImages)
     {
-        var args = new List<string>
-        {
-            "compose",
-            "-f",
-            composeFilePath
-        };
-
-        if (!string.IsNullOrWhiteSpace(envFilePath))
-        {
-            args.Add("--env-file");
-            args.Add(envFilePath);
-        }
-
-        if (!string.IsNullOrWhiteSpace(projectName))
-        {
-            args.Add("--project-name");
-            args.Add(projectName);
-        }
+        var args = BuildComposeBaseArguments(compose);
 
         args.Add("up");
         args.Add("-d");
@@ -272,18 +292,50 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         return [.. args];
     }
 
-    private static string[] BuildComposeDownArguments(string composeFilePath)
+    private static string[] BuildComposeDownArguments(ComposeInvocation compose)
     {
-        var args = new List<string>
-        {
-            "compose",
-            "-f",
-            composeFilePath,
-            "down"
-        };
+        var args = BuildComposeBaseArguments(compose);
+        args.Add("down");
 
         return [.. args];
     }
+
+    private static List<string> BuildComposeBaseArguments(ComposeInvocation compose)
+    {
+        var args = new List<string> { "compose" };
+
+        if (!string.IsNullOrWhiteSpace(compose.ProjectDirectory))
+        {
+            args.Add("--project-directory");
+            args.Add(compose.ProjectDirectory);
+        }
+
+        if (!string.IsNullOrWhiteSpace(compose.ProjectName))
+        {
+            args.Add("-p");
+            args.Add(compose.ProjectName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(compose.EnvFilePath))
+        {
+            args.Add("--env-file");
+            args.Add(compose.EnvFilePath);
+        }
+
+        foreach (var composeFilePath in compose.ComposeFilePaths)
+        {
+            args.Add("-f");
+            args.Add(composeFilePath);
+        }
+
+        return args;
+    }
+
+    private sealed record ComposeInvocation(
+        IReadOnlyList<string> ComposeFilePaths,
+        string? EnvFilePath,
+        string? ProjectName,
+        string? ProjectDirectory);
 
     private static Dictionary<string, string> BuildProcessEnvironment(IEnumerable<string>? environmentVariables)
     {
