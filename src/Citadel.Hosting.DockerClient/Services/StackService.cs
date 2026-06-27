@@ -66,17 +66,22 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             composeFilePaths = [composeFilePath];
         }
 
-        string? envFilePath = null;
+        var envFilePaths = isSourceBackedApply
+            ? applyCommand.SourceEnvFilePaths?
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(Path.GetFullPath)
+                .ToList() ?? new List<string>()
+            : new List<string>();
 
         if (applyCommand.EnvironmentVariables is { Count: > 0 })
         {
-            envFilePath = Path.Combine(
+            var generatedEnvFilePath = Path.Combine(
                 generatedFilesDirectory,
                 string.IsNullOrWhiteSpace(applyCommand.EnvironmentFilePath)
                     ? ".env"
                     : applyCommand.EnvironmentFilePath);
 
-            var envDir = Path.GetDirectoryName(envFilePath);
+            var envDir = Path.GetDirectoryName(generatedEnvFilePath);
 
             if (!string.IsNullOrWhiteSpace(envDir))
             {
@@ -84,10 +89,12 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             }
 
             await System.IO.File.WriteAllLinesAsync(
-                envFilePath,
+                generatedEnvFilePath,
                 applyCommand.EnvironmentVariables,
                 encodingWithoutBOM,
                 cancellationToken);
+
+            envFilePaths.Add(generatedEnvFilePath);
         }
 
         var processEnvironment = BuildProcessEnvironment(applyCommand.EnvironmentVariables);
@@ -99,7 +106,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
 
             await foreach (var result in RunDockerComposeDownAsync(
-                new ComposeInvocation(composeFilePaths, envFilePath, applyCommand.ProjectName, workingDirectory),
+                new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory),
                 workingDirectory,
                 processEnvironment,
                 cancellationToken))
@@ -153,7 +160,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         }
 
         await foreach (var result in RunDockerComposeUpAsync(
-            new ComposeInvocation(composeFilePaths, envFilePath, applyCommand.ProjectName, workingDirectory),
+            new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory),
             applyCommand.ServiceNames,
             applyCommand.PullImages,
             workingDirectory,
@@ -316,10 +323,10 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             args.Add(compose.ProjectName);
         }
 
-        if (!string.IsNullOrWhiteSpace(compose.EnvFilePath))
+        foreach (var envFilePath in compose.EnvFilePaths)
         {
             args.Add("--env-file");
-            args.Add(compose.EnvFilePath);
+            args.Add(envFilePath);
         }
 
         foreach (var composeFilePath in compose.ComposeFilePaths)
@@ -333,7 +340,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
     private sealed record ComposeInvocation(
         IReadOnlyList<string> ComposeFilePaths,
-        string? EnvFilePath,
+        IReadOnlyList<string> EnvFilePaths,
         string? ProjectName,
         string? ProjectDirectory);
 
