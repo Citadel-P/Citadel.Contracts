@@ -16,6 +16,8 @@ public enum ResourceType
     User,
     Team,
     Role,
+
+    Configuration,
 }
 
 public enum PermissionLevel

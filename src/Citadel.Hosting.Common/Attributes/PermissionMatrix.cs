@@ -29,6 +29,7 @@ public static class PermissionMatrix
             (SpecificPermission.Inspect, PermissionLevel.Read)),
         [ResourceType.GitRepository] = PermissionCapabilitySet.Create(),
         [ResourceType.GitAccount] = PermissionCapabilitySet.Create(),
+        [ResourceType.Configuration] = PermissionCapabilitySet.Create(),
         [ResourceType.Registry] = PermissionCapabilitySet.Create(),
         [ResourceType.Alert] = PermissionCapabilitySet.Create(),
         [ResourceType.AlertChannel] = PermissionCapabilitySet.Create(),
