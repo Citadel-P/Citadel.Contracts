@@ -20,11 +20,14 @@ public static class PermissionMatrix
             (SpecificPermission.Inspect, PermissionLevel.Read)),
         [ResourceType.Deployment] = PermissionCapabilitySet.Create(
             (SpecificPermission.Apply, PermissionLevel.Read),
+            (SpecificPermission.Configuration, PermissionLevel.Read),
             (SpecificPermission.Logs, PermissionLevel.Read),
             (SpecificPermission.Terminal, PermissionLevel.Read),
             (SpecificPermission.Inspect, PermissionLevel.Read)),
         [ResourceType.Stack] = PermissionCapabilitySet.Create(
             (SpecificPermission.Apply, PermissionLevel.Read),
+            (SpecificPermission.Configuration, PermissionLevel.Read),
+            (SpecificPermission.Releases, PermissionLevel.Read),
             (SpecificPermission.Logs, PermissionLevel.Read),
             (SpecificPermission.Inspect, PermissionLevel.Read)),
         [ResourceType.GitRepository] = PermissionCapabilitySet.Create(),

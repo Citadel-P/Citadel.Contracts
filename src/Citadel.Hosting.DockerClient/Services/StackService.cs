@@ -73,9 +73,10 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
                 .ToList() ?? new List<string>()
             : new List<string>();
 
+        string? generatedEnvFilePath = null;
         if (applyCommand.EnvironmentVariables is { Count: > 0 })
         {
-            var generatedEnvFilePath = Path.Combine(
+            generatedEnvFilePath = Path.Combine(
                 generatedFilesDirectory,
                 string.IsNullOrWhiteSpace(applyCommand.EnvironmentFilePath)
                     ? ".env"
@@ -99,16 +100,74 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
         var processEnvironment = BuildProcessEnvironment(applyCommand.EnvironmentVariables);
 
-        var isServiceScopedApply = applyCommand.ServiceNames is { Count: > 0 };
-
-        if (applyCommand.DestroyBeforeDeploy && !isServiceScopedApply)
+        string? dockerConfigDirectory = null;
+        try
         {
-            yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
+            var isServiceScopedApply = applyCommand.ServiceNames is { Count: > 0 };
 
-            await foreach (var result in RunDockerComposeDownAsync(
+            if (applyCommand.DestroyBeforeDeploy && !isServiceScopedApply)
+            {
+                yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
+
+                await foreach (var result in RunDockerComposeDownAsync(
+                    new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory),
+                    workingDirectory,
+                    processEnvironment,
+                    cancellationToken))
+                {
+                    yield return result;
+
+                    if (result.Type == StackApplyEventType.CommandCompleted)
+                    {
+                        if (result.ExitCode != 0)
+                        {
+                            yield break;
+                        }
+                    }
+                }
+            }
+
+            if (applyCommand.PreDeploy is not null)
+            {
+                yield return StackApplyResult.SystemMessage("Running pre-deploy commands...");
+
+                await foreach (var result in RunStackCommandAsync(
+                    applyCommand.PreDeploy,
+                    workingDirectory,
+                    processEnvironment,
+                    cancellationToken))
+                {
+                    yield return result;
+
+                    if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
+                    {
+                        yield break;
+                    }
+                }
+            }
+
+            if (applyCommand.RegistryAuth is not null)
+            {
+                yield return StackApplyResult.SystemMessage($"Setting up registry config for: {applyCommand.RegistryName}...");
+
+                dockerConfigDirectory = Path.Combine(generatedFilesDirectory, DockerConfigDirectory);
+
+                Directory.CreateDirectory(dockerConfigDirectory);
+
+                await System.IO.File.WriteAllTextAsync(
+                    Path.Combine(dockerConfigDirectory, "config.json"),
+                    BuildDockerConfig(applyCommand.RegistryAuth, applyCommand.RegistryHost ?? "https://index.docker.io/v1/"),
+                    encodingWithoutBOM,
+                    cancellationToken);
+            }
+
+            await foreach (var result in RunDockerComposeUpAsync(
                 new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory),
+                applyCommand.ServiceNames,
+                applyCommand.PullImages,
                 workingDirectory,
                 processEnvironment,
+                dockerConfigDirectory,
                 cancellationToken))
             {
                 yield return result;
@@ -121,81 +180,46 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
                     }
                 }
             }
-        }
 
-        if (applyCommand.PreDeploy is not null)
-        {
-            yield return StackApplyResult.SystemMessage("Running pre-deploy commands...");
-
-            await foreach (var result in RunStackCommandAsync(
-                applyCommand.PreDeploy,
-                workingDirectory,
-                processEnvironment,
-                cancellationToken))
+            if (applyCommand.PostDeploy is not null)
             {
-                yield return result;
-
-                if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
+                yield return StackApplyResult.SystemMessage("Running post-deploy commands...");
+                await foreach (var result in RunStackCommandAsync(
+                    applyCommand.PostDeploy,
+                    workingDirectory,
+                    processEnvironment,
+                    cancellationToken))
                 {
-                    yield break;
+                    yield return result;
+
+                    if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
+                    {
+                        yield break;
+                    }
                 }
             }
         }
-
-        string? dockerConfigDirectory = null;
-
-        if (applyCommand.RegistryAuth is not null)
+        finally
         {
-            yield return StackApplyResult.SystemMessage($"Setting up registry config for: {applyCommand.RegistryName}...");
-
-            dockerConfigDirectory = Path.Combine(generatedFilesDirectory, DockerConfigDirectory);
-
-            Directory.CreateDirectory(dockerConfigDirectory);
-
-            await System.IO.File.WriteAllTextAsync(
-                Path.Combine(dockerConfigDirectory, "config.json"),
-                BuildDockerConfig(applyCommand.RegistryAuth, applyCommand.RegistryHost ?? "https://index.docker.io/v1/"),
-                encodingWithoutBOM,
-                cancellationToken);
+            DeleteGeneratedEnvFile(generatedEnvFilePath);
+            DeleteGeneratedDockerConfigDirectory(dockerConfigDirectory);
         }
+    }
 
-        await foreach (var result in RunDockerComposeUpAsync(
-            new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory),
-            applyCommand.ServiceNames,
-            applyCommand.PullImages,
-            workingDirectory,
-            processEnvironment,
-            dockerConfigDirectory,
-            cancellationToken))
-        {
-            yield return result;
+    private static void DeleteGeneratedEnvFile(string? generatedEnvFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(generatedEnvFilePath) || !System.IO.File.Exists(generatedEnvFilePath))
+            return;
 
-            if (result.Type == StackApplyEventType.CommandCompleted)
-            {
-                if (result.ExitCode != 0)
-                {
-                    yield break;
-                }
-            }
-        }
+        System.IO.File.Delete(generatedEnvFilePath);
+    }
 
-        if (applyCommand.PostDeploy is not null)
-        {
-            yield return StackApplyResult.SystemMessage("Running post-deploy commands...");
-            await foreach (var result in RunStackCommandAsync(
-                applyCommand.PostDeploy,
-                workingDirectory,
-                processEnvironment,
-                cancellationToken))
-            {
-                yield return result;
+    private static void DeleteGeneratedDockerConfigDirectory(string? dockerConfigDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(dockerConfigDirectory) || !Directory.Exists(dockerConfigDirectory))
+            return;
 
-                if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
-                {
-                    yield break;
-                }
-            }
-        }
+        Directory.Delete(dockerConfigDirectory, recursive: true);
     }
 
     private async IAsyncEnumerable<StackApplyResult> RunDockerComposeUpAsync(

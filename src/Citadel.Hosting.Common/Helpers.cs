@@ -350,5 +350,7 @@ public static class Helpers
                 SpecificPermission.Inspect |
                 SpecificPermission.Apply |
                 SpecificPermission.Pull |
-                SpecificPermission.Terminal);
+                SpecificPermission.Terminal |
+                SpecificPermission.Configuration |
+                SpecificPermission.Releases);
 }
