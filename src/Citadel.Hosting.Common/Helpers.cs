@@ -1,4 +1,4 @@
-﻿using Google.Protobuf;
+using Google.Protobuf;
 using Hosting.Common.Attributes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -351,6 +351,6 @@ public static class Helpers
                 SpecificPermission.Apply |
                 SpecificPermission.Pull |
                 SpecificPermission.Terminal |
-                SpecificPermission.Configuration |
+                SpecificPermission.ResourceBindings |
                 SpecificPermission.Releases);
 }

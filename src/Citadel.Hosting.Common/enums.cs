@@ -17,7 +17,7 @@ public enum ResourceType
     Team,
     Role,
 
-    Configuration,
+    Binding,
 }
 
 public enum PermissionLevel
@@ -36,7 +36,7 @@ public enum SpecificPermission
     Apply = 1 << 2,
     Pull = 1 << 3,
     Terminal = 1 << 4,
-    Configuration = 1 << 5,
+    ResourceBindings = 1 << 5,
     Releases = 1 << 6,
 }
 
