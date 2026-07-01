@@ -19,7 +19,14 @@ public sealed record StackApplyCommand(
     IReadOnlyList<string>? SourceComposeFilePaths = null,
     IReadOnlyList<string>? SourceEnvFilePaths = null,
     string? LabelsOverrideFilePath = null,
-    string? GeneratedFilesDirectory = null);
+    string? GeneratedFilesDirectory = null,
+    IReadOnlyList<StackSecretFile>? SecretFiles = null,
+    IReadOnlyList<string>? SecretTargetServiceNames = null);
+
+public sealed record StackSecretFile(
+    string Name,
+    string TargetPath,
+    string Content);
 
 public abstract record StackSpec(
     string? ProjectName,

@@ -2,6 +2,7 @@
 using Hosting.DockerClient.Models.Stacks;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Hosting.DockerClient.Services;
@@ -16,6 +17,8 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
     private const string DockerExecutable = "docker";
     private const string ComposeFileName = "compose.yml";
     private const string DockerConfigDirectory = "docker-config";
+    private const string SecretsDirectory = "secrets";
+    private const string SecretMountsOverridePattern = "citadel.secrets*.yml";
 
     public async IAsyncEnumerable<StackApplyResult> ApplyStreamAsync(StackApplyCommand applyCommand, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -33,7 +36,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             : workingDirectory;
         Directory.CreateDirectory(generatedFilesDirectory);
 
-        IReadOnlyList<string> composeFilePaths;
+        List<string> composeFilePaths;
         if (isSourceBackedApply)
         {
             var sourceComposeFilePaths = applyCommand.SourceComposeFilePaths!
@@ -98,9 +101,24 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             envFilePaths.Add(generatedEnvFilePath);
         }
 
+        MountedSecretFiles? mountedSecretFiles = null;
+        if (applyCommand.SecretFiles is { Count: > 0 })
+        {
+            mountedSecretFiles = await GenerateMountedSecretsAsync(
+                generatedFilesDirectory,
+                applyCommand.SecretFiles,
+                applyCommand.SecretTargetServiceNames ?? [],
+                encodingWithoutBOM,
+                cancellationToken);
+
+            composeFilePaths.Add(mountedSecretFiles.OverrideFilePath);
+        }
+
         var processEnvironment = BuildProcessEnvironment(applyCommand.EnvironmentVariables);
 
         string? dockerConfigDirectory = null;
+        var hasMountedSecrets = applyCommand.SecretFiles is { Count: > 0 };
+        var applySucceeded = false;
         try
         {
             var isServiceScopedApply = applyCommand.ServiceNames is { Count: > 0 };
@@ -198,11 +216,21 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
                     }
                 }
             }
+
+            applySucceeded = true;
         }
         finally
         {
             DeleteGeneratedEnvFile(generatedEnvFilePath);
             DeleteGeneratedDockerConfigDirectory(dockerConfigDirectory);
+            if (applySucceeded && !hasMountedSecrets)
+            {
+                DeleteMountedSecretFiles(generatedFilesDirectory);
+            }
+            else if (applySucceeded && mountedSecretFiles is not null)
+            {
+                PruneMountedSecretFiles(generatedFilesDirectory, mountedSecretFiles);
+            }
         }
     }
 
@@ -220,6 +248,161 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             return;
 
         Directory.Delete(dockerConfigDirectory, recursive: true);
+    }
+
+    private static void DeleteMountedSecretFiles(string generatedFilesDirectory)
+    {
+        var secretsDirectory = Path.Combine(generatedFilesDirectory, SecretsDirectory);
+        if (Directory.Exists(secretsDirectory))
+        {
+            Directory.Delete(secretsDirectory, recursive: true);
+        }
+
+        DeleteSecretOverrideFiles(generatedFilesDirectory, retainedOverrideFilePath: null);
+    }
+
+    private static async Task<MountedSecretFiles> GenerateMountedSecretsAsync(
+        string generatedFilesDirectory,
+        IReadOnlyList<StackSecretFile> secretFiles,
+        IReadOnlyList<string> serviceNames,
+        Encoding encoding,
+        CancellationToken cancellationToken)
+    {
+        var targetServiceNames = serviceNames
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (targetServiceNames.Length == 0)
+            throw new InvalidOperationException("Mounted file secrets require at least one Compose service.");
+
+        var version = ComputeMountedSecretVersion(secretFiles);
+        var secretsRoot = Path.Combine(generatedFilesDirectory, SecretsDirectory);
+        var secretsDirectory = Path.Combine(secretsRoot, version);
+        Directory.CreateDirectory(secretsRoot);
+        Directory.CreateDirectory(secretsDirectory);
+
+        var sourceBySecret = new List<(StackSecretFile Secret, string SourcePath)>(secretFiles.Count);
+        foreach (var secret in secretFiles)
+        {
+            var sourcePath = Path.Combine(secretsDirectory, SanitizeSegment(secret.Name));
+            await System.IO.File.WriteAllTextAsync(sourcePath, secret.Content, encoding, cancellationToken);
+            TryRestrictFilePermissions(sourcePath);
+            sourceBySecret.Add((secret, sourcePath));
+        }
+
+        var overridePath = Path.Combine(generatedFilesDirectory, $"citadel.secrets.{version}.yml");
+        await System.IO.File.WriteAllTextAsync(
+            overridePath,
+            BuildSecretMountsOverride(targetServiceNames, sourceBySecret),
+            encoding,
+            cancellationToken);
+
+        return new MountedSecretFiles(secretsDirectory, overridePath);
+    }
+
+    private static void PruneMountedSecretFiles(string generatedFilesDirectory, MountedSecretFiles retainedFiles)
+    {
+        var secretsRoot = Path.Combine(generatedFilesDirectory, SecretsDirectory);
+        if (Directory.Exists(secretsRoot))
+        {
+            foreach (var file in Directory.EnumerateFiles(secretsRoot))
+            {
+                System.IO.File.Delete(file);
+            }
+
+            foreach (var directory in Directory.EnumerateDirectories(secretsRoot))
+            {
+                if (!string.Equals(Path.GetFullPath(directory), Path.GetFullPath(retainedFiles.SecretsDirectory), StringComparison.OrdinalIgnoreCase))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        DeleteSecretOverrideFiles(generatedFilesDirectory, retainedFiles.OverrideFilePath);
+    }
+
+    private static void DeleteSecretOverrideFiles(string generatedFilesDirectory, string? retainedOverrideFilePath)
+    {
+        var retained = string.IsNullOrWhiteSpace(retainedOverrideFilePath)
+            ? null
+            : Path.GetFullPath(retainedOverrideFilePath);
+
+        foreach (var overrideFile in Directory.EnumerateFiles(generatedFilesDirectory, SecretMountsOverridePattern))
+        {
+            if (retained is not null && string.Equals(Path.GetFullPath(overrideFile), retained, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            System.IO.File.Delete(overrideFile);
+        }
+    }
+
+    private static string ComputeMountedSecretVersion(IReadOnlyList<StackSecretFile> secretFiles)
+    {
+        using var hash = SHA256.Create();
+        foreach (var secret in secretFiles
+            .OrderBy(secret => secret.Name, StringComparer.Ordinal)
+            .ThenBy(secret => secret.TargetPath, StringComparer.Ordinal))
+        {
+            AppendHashPart(hash, secret.Name);
+            AppendHashPart(hash, secret.TargetPath);
+            AppendHashPart(hash, secret.Content);
+        }
+
+        hash.TransformFinalBlock([], 0, 0);
+        return Convert.ToHexString(hash.Hash!)[..16].ToLowerInvariant();
+    }
+
+    private static void AppendHashPart(HashAlgorithm hash, string value)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        var length = BitConverter.GetBytes(bytes.Length);
+        hash.TransformBlock(length, 0, length.Length, null, 0);
+        hash.TransformBlock(bytes, 0, bytes.Length, null, 0);
+    }
+
+    private static string BuildSecretMountsOverride(
+        IReadOnlyList<string> serviceNames,
+        IReadOnlyList<(StackSecretFile Secret, string SourcePath)> secrets)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("services:");
+        foreach (var serviceName in serviceNames)
+        {
+            builder.Append("  ").Append(QuoteYaml(serviceName)).AppendLine(":");
+            builder.AppendLine("    volumes:");
+            foreach (var (secret, sourcePath) in secrets)
+            {
+                builder.AppendLine("      - type: bind");
+                builder.Append("        source: ").AppendLine(QuoteYaml(sourcePath));
+                builder.Append("        target: ").AppendLine(QuoteYaml(secret.TargetPath));
+                builder.AppendLine("        read_only: true");
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static string QuoteYaml(string value)
+        => $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
+
+    private static void TryRestrictFilePermissions(string path)
+    {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+
+        try
+        {
+            System.IO.File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch
+        {
+            // Best effort. The file is still under Citadel's generated stack directory.
+        }
     }
 
     private async IAsyncEnumerable<StackApplyResult> RunDockerComposeUpAsync(
@@ -367,6 +550,8 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         IReadOnlyList<string> EnvFilePaths,
         string? ProjectName,
         string? ProjectDirectory);
+
+    private sealed record MountedSecretFiles(string SecretsDirectory, string OverrideFilePath);
 
     private static Dictionary<string, string> BuildProcessEnvironment(IEnumerable<string>? environmentVariables)
     {
