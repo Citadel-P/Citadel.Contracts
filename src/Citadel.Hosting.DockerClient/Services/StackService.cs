@@ -468,7 +468,11 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
 
             if (!string.IsNullOrWhiteSpace(output.StdErr))
             {
-                yield return StackApplyResult.StdErr(output.StdErr);
+                var filteredStdErr = FilterComposeDownStdErr(output.StdErr);
+                if (!string.IsNullOrWhiteSpace(filteredStdErr))
+                {
+                    yield return StackApplyResult.StdErr(filteredStdErr);
+                }
             }
 
             if (output.ExitCode is int exitCode)
@@ -482,6 +486,28 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             yield return StackApplyResult.Finished(finalExitCode.Value);
         }
     }
+
+    private static string FilterComposeDownStdErr(string stdErr)
+    {
+        var lines = stdErr
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n');
+
+        var visibleLines = lines
+            .Where(line => !IsComposeMissingVariableWarning(line))
+            .ToArray();
+
+        return string.Join(Environment.NewLine, visibleLines).TrimEnd();
+    }
+
+    private static bool IsComposeMissingVariableWarning(string line)
+        => line.Contains(" variable is not set. Defaulting to a blank string.", StringComparison.Ordinal)
+            && (line.Contains("level=warning", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("level=warn", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("warn", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("The \"", StringComparison.Ordinal)
+                || line.Contains("The \\\"", StringComparison.Ordinal));
 
     private static string[] BuildComposeUpArguments(
         ComposeInvocation compose,
