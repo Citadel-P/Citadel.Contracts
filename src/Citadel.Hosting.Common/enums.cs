@@ -18,6 +18,7 @@ public enum ResourceType
     Role,
 
     Binding,
+    Tag,
 }
 
 public enum PermissionLevel
