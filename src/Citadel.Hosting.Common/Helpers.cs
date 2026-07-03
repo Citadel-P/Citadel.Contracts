@@ -41,6 +41,21 @@ public static class Helpers
         return jwtKey;
     }
 
+    public static string GetSecretEncryptionKeyFromFile(string keyFilePath = Constants.SecretEncryptionKeyFilePath)
+    {
+        if (File.Exists(keyFilePath))
+            return File.ReadAllText(keyFilePath).Trim();
+
+        var directory = Path.GetDirectoryName(keyFilePath);
+        if (!string.IsNullOrWhiteSpace(directory))
+            Directory.CreateDirectory(directory);
+
+        var key = CreateRandomBase64Key(32);
+        File.WriteAllText(keyFilePath, key);
+
+        return key;
+    }
+
     public static void InterlockedAdd(ref double location, double value)
     {
         long oldBits, newBits;
@@ -114,7 +129,12 @@ public static class Helpers
 
     private static string CreateRandomKey()
     {
-        var salt = new byte[94];
+        return CreateRandomBase64Key(94);
+    }
+
+    private static string CreateRandomBase64Key(int byteCount)
+    {
+        var salt = new byte[byteCount];
 
         using (var rng = RandomNumberGenerator.Create())
         {

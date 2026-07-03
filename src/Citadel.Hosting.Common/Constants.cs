@@ -39,6 +39,7 @@ public static class Constants
     
     public const string LocalDockerHostUrl = "http://localhost.docker";
     public const string JwtFilePath = "./data/jwtsecret";
+    public const string SecretEncryptionKeyFilePath = "./data/secret-encryption-key";
     public const string StacksDir = "/app/data/stacks";
 
     public const string PrivateKeyFile = "./data/keys/id_ed25519";
