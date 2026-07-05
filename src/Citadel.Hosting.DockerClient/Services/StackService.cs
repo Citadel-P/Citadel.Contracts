@@ -602,8 +602,8 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             }
         }
 
-        env.TryAdd("COMPOSE_ANSI", "always");
-        env.TryAdd("COMPOSE_PROGRESS", "tty");
+        env.TryAdd("COMPOSE_ANSI", "never");
+        env.TryAdd("COMPOSE_PROGRESS", "plain");
 
         return env;
     }
