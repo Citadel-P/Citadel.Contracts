@@ -34,6 +34,7 @@ public static class PermissionMatrix
         [ResourceType.GitAccount] = PermissionCapabilitySet.Create(),
         [ResourceType.Binding] = PermissionCapabilitySet.Create(),
         [ResourceType.Tag] = PermissionCapabilitySet.Create(),
+        [ResourceType.AutomationAction] = PermissionCapabilitySet.Create(),
         [ResourceType.Registry] = PermissionCapabilitySet.Create(),
         [ResourceType.Alert] = PermissionCapabilitySet.Create(),
         [ResourceType.AlertChannel] = PermissionCapabilitySet.Create(),

@@ -19,6 +19,7 @@ public enum ResourceType
 
     Binding,
     Tag,
+    AutomationAction,
 }
 
 public enum PermissionLevel
