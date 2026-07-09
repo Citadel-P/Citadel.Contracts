@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package citadel.stacks.v1;
+
+service StackService {
+    rpc Apply (StackApplyRequest) returns (stream StackApplyResponse);
+}
+
+message StackApplyRequest {
+    string stack_name = 1;
+    optional string compose_file_content = 2;
+    optional string project_name = 3;
+    optional string environment_file_path = 4;
+    optional string registry_auth = 5;
+    optional string registry_name = 6;
+    optional string registry_host = 7;
+    bool destroy_before_deploy = 8;
+    repeated string environment_variables = 9;
+    StackCommand pre_deploy = 10;
+    StackCommand post_deploy = 11;
+    repeated string service_names = 12;
+    bool pull_images = 13;
+    optional string source_working_directory = 14;
+    repeated string source_compose_file_paths = 15;
+    repeated string source_env_file_paths = 16;
+    optional string labels_override_file_path = 17;
+    optional string generated_files_directory = 18;
+    repeated StackSecretFile secret_files = 19;
+    repeated string secret_target_service_names = 20;
+}
+
+message StackCommand {
+    repeated string commands = 1;
+    string path = 2;
+}
+
+message StackSecretFile {
+    string name = 1;
+    string target_path = 2;
+    string content = 3;
+}
+
+message StackApplyResponse {
+    StackApplyEventType type = 1;
+    optional string message = 2;
+    optional int32 exit_code = 3;
+}
+
+enum StackApplyEventType {
+    Unknown = 0;
+    StdOut = 1;
+    StdErr = 2;
+    SystemMessage = 3;
+    CommandCompleted = 4;
+}
