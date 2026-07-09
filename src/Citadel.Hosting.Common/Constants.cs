@@ -4,14 +4,18 @@ public static class Constants
 {
     public static class WellKnownSignalRGroups
     {
+        public static string StacksGroup => "stacks";
         public static string PlatformsGroup => "platforms";
         public static string DeploymentsGroup => "deployments";
         public static string GitRepositoriesGroup => "git-repositories";
+        public static string StackGroup(Guid stackId) => $"stack:{stackId}";
+        public static string StackInfoGroup(Guid stackId) => $"stack-info:{stackId}";
         public static string GitRepoGroup(Guid gitRepoId) => $"git-repo:{gitRepoId}";
         public static string DeploymentGroup(Guid deploymentId) => $"deployment:{deploymentId}";
         public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon:{platformId}";
         public static string ContainerInfoGroup(string containerId) => $"container-info:{containerId}";
         public static string ContainerLogGroup(string containerId) => $"container-log:{containerId}";
+        public static string StackLogGroup(Guid stackId) => $"stack-log:{stackId}";
         public static string ActivityGroup(Guid resourceId) => $"activity:{resourceId}";
         public static string AlertEventsGroup => "alert-events";
         public static string ContainerExecGroup(string containerId, string sessionId) => $"container-exec:{containerId}:{sessionId}";
@@ -19,8 +23,24 @@ public static class Constants
         public static string ImagesGroup(Guid platformId) => $"images:{platformId}";
     }
 
+    public static class GrpcRequestMetadata
+    {
+        public const string TimestampHeaderKey = "x-timestamp-bin";
+        public const string NonceHeaderKey = "x-nonce-bin";
+        public const string ContentHashHeaderKey = "x-content-sha256-bin";
+        public const string SignatureHeaderKey = "x-signature-bin";
+
+        public const int TimestampSize = sizeof(long);
+        public const int NonceSize = 16;
+        public const int Sha256Size = 32;
+
+        public const int AllowedClockSkewSeconds = 60;
+    }
+    
     public const string LocalDockerHostUrl = "http://localhost.docker";
     public const string JwtFilePath = "./data/jwtsecret";
+    public const string SecretEncryptionKeyFilePath = "./data/secret-encryption-key";
+    public const string StacksDir = "/app/data/stacks";
 
     public const string PrivateKeyFile = "./data/keys/id_ed25519";
     public const string PublicKeyFile = "./data/keys/id_ed25519.pub";
@@ -30,6 +50,7 @@ public static class Constants
 
     public const string AccessToken = "access_token";
     public const string RefreshToken = "refresh_token";
+    public static readonly string SystemName = "System";
 
     public static readonly string CompatibilityVersion = GetMajorMinor(ThisAssembly.AssemblyInformationalVersion);
 
@@ -51,5 +72,13 @@ public static class Constants
         var end = dot2 >= 0 ? dot2 : span.Length;
 
         return string.Concat(version.AsSpan(0, dot1), ".", span[..end]);
+    }
+
+    public static class CacheKeys
+    {
+        public static string ActorScope(Guid userId) => $"actor-scope:{userId}";
+        public static string PermIndex(Guid userId) => $"perm-index:{userId}";
+        public static string Permission(Guid userId, int resourceType, string resourceId) => $"perm:{userId}:{resourceType}:{resourceId}";
+        public static string UserRoles(Guid userId) => $"user-roles:{userId}";
     }
 }

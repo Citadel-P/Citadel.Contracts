@@ -1,8 +1,13 @@
-﻿using Microsoft.AspNetCore.Http;
+using Google.Protobuf;
+using Hosting.Common.Attributes;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NSec.Cryptography;
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Channels;
 
 namespace Hosting.Common;
@@ -34,6 +39,21 @@ public static class Helpers
         }
 
         return jwtKey;
+    }
+
+    public static string GetSecretEncryptionKeyFromFile(string keyFilePath = Constants.SecretEncryptionKeyFilePath)
+    {
+        if (File.Exists(keyFilePath))
+            return File.ReadAllText(keyFilePath).Trim();
+
+        var directory = Path.GetDirectoryName(keyFilePath);
+        if (!string.IsNullOrWhiteSpace(directory))
+            Directory.CreateDirectory(directory);
+
+        var key = CreateRandomBase64Key(32);
+        File.WriteAllText(keyFilePath, key);
+
+        return key;
     }
 
     public static void InterlockedAdd(ref double location, double value)
@@ -109,7 +129,12 @@ public static class Helpers
 
     private static string CreateRandomKey()
     {
-        var salt = new byte[94];
+        return CreateRandomBase64Key(94);
+    }
+
+    private static string CreateRandomBase64Key(int byteCount)
+    {
+        var salt = new byte[byteCount];
 
         using (var rng = RandomNumberGenerator.Create())
         {
@@ -236,4 +261,116 @@ public static class Helpers
         };
         await problemDetailsService.WriteAsync(problemDetails);
     }
+
+    public static class RequestSigning
+    {
+        private const int FixedSize = Constants.GrpcRequestMetadata.TimestampSize +
+                                      Constants.GrpcRequestMetadata.NonceSize +
+                                      Constants.GrpcRequestMetadata.Sha256Size;
+
+        private static readonly ConcurrentDictionary<string, byte[]> MethodCache = new();
+
+        public static byte[] BuildSignedPayload(
+        long timestamp,
+        ReadOnlySpan<byte> nonce,
+        string method,
+        ReadOnlySpan<byte> bodyHash)
+        {
+            byte[] methodBytes =
+                MethodCache.GetOrAdd(
+                    method,
+                    static m => Encoding.UTF8.GetBytes(m));
+
+            byte[] payload =
+                GC.AllocateUninitializedArray<byte>(
+                    FixedSize + methodBytes.Length);
+
+            Span<byte> span = payload;
+
+            BinaryPrimitives.WriteInt64LittleEndian(
+                span[..8],
+                timestamp);
+
+            nonce.CopyTo(span.Slice(8, Constants.GrpcRequestMetadata.NonceSize));
+
+            methodBytes.CopyTo(span.Slice(24, methodBytes.Length));
+
+            bodyHash.CopyTo(span[(24 + methodBytes.Length)..]);
+
+            return payload;
+        }
+
+        public static byte[] ComputeSha256(IMessage message)
+        {
+            using var sha = SHA256.Create();
+
+            using var cryptoStream =
+                new CryptoStream(Stream.Null, sha, CryptoStreamMode.Write);
+
+            message.WriteTo(cryptoStream);
+
+            cryptoStream.FlushFinalBlock();
+
+            return sha.Hash!;
+        }
+    }
+
+    public static string RemoveAnsiSequences(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+            return input;
+
+        Span<char> buffer = input.Length <= 1024
+            ? stackalloc char[input.Length]
+            : new char[input.Length];
+
+        int output = 0;
+
+        for (int i = 0; i < input.Length; i++)
+        {
+            if (input[i] == '\u001B') // ESC
+            {
+                i++;
+
+                if (i >= input.Length)
+                    break;
+
+                if (input[i] == '[')
+                {
+                    i++;
+
+                    while (i < input.Length)
+                    {
+                        char c = input[i];
+
+                        if ((c >= 'A' && c <= 'Z') ||
+                            (c >= 'a' && c <= 'z'))
+                        {
+                            break;
+                        }
+
+                        i++;
+                    }
+                    continue;
+                }
+                continue;
+            }
+            buffer[output++] = input[i];
+        }
+        return new string(buffer[..output]);
+    }
+
+    public static readonly PermissionMetadata AdminPermissions =
+            new(
+                PermissionLevel.Read |
+                PermissionLevel.Write |
+                PermissionLevel.Execute,
+
+                SpecificPermission.Logs |
+                SpecificPermission.Inspect |
+                SpecificPermission.Apply |
+                SpecificPermission.Pull |
+                SpecificPermission.Terminal |
+                SpecificPermission.ResourceBindings |
+                SpecificPermission.Releases);
 }

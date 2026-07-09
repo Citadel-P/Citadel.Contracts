@@ -40,7 +40,6 @@ public static class EndpointHandlers
     }
 
     public static async Task<Results<Ok<TView>, ProblemHttpResult>> HandleResult<TModel, TPermission, TView>(Result<TModel> result, TPermission permission, Func<TModel, TPermission, Task<TView>> mapper)
-        where TModel : class
         where TPermission: class
     {
         return result.IsSuccess(out var value)

@@ -60,9 +60,10 @@ public static class CitadelWebApplicationBuilder
 
     internal static WebApplication Configure(this WebApplication app, CitadelWebApplicationOptions? options = null)
     {
-        // Order of middlewares is important here.
-        app.UseMiddleware<CspNonceMiddleware>();
-        app.UseMiddleware<HtmlIndexInterceptorMiddleware>();
+        //// Order of middlewares is important here.
+        //app.UseMiddleware<CspNonceMiddleware>();
+        //app.UseMiddleware<HtmlIndexInterceptorMiddleware>();
+        app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {
             OnPrepareResponse = ctx =>

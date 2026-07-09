@@ -39,7 +39,8 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             var sysInfo = await dockerClient.SystemInfo(cancellationToken);
             var networksTsk = dockerClient.NetworkList(null, cancellationToken);
             var volumesTsk = dockerClient.VolumeList(null, cancellationToken);
-            var statsTsk = GetSystemStats(sysInfo.MemTotal ?? 0, cancellationToken);
+            var cpuCount = Math.Max(1, sysInfo.NCPU ?? 1);
+            var statsTsk = GetSystemStats(sysInfo.MemTotal ?? 0, cpuCount, cancellationToken);
 
             var stats = await statsTsk;
             var networks = await networksTsk;
@@ -75,7 +76,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         }
     }
 
-    private async Task<PlatformStatResult> GetSystemStats(long memTotal, CancellationToken cancellationToken)
+    private async Task<PlatformStatResult> GetSystemStats(long memTotal, long cpuCount, CancellationToken cancellationToken)
     {
         var containers = await dockerClient.ContainerList(
             all: true,
@@ -134,10 +135,18 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             ContainersPaused: pausedCount,
             ContainersStopped: stoppedCount,
             MemoryUsage: totalMemUsage,
-            CpuUsage: totalCpuUsage,
+            CpuUsage: NormalizePlatformCpuUsage(totalCpuUsage, cpuCount),
             RxBytes: totalRxBytes,
             TxBytes: totalTxBytes
         );
+    }
+
+    private static double NormalizePlatformCpuUsage(double totalContainerCpuUsage, long cpuCount)
+    {
+        if (cpuCount <= 0)
+            return Math.Round(totalContainerCpuUsage, 2);
+
+        return Math.Round(totalContainerCpuUsage / cpuCount, 2);
     }
 
     public async IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, [EnumeratorCancellation] CancellationToken cancellationToken)

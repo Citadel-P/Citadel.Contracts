@@ -2,19 +2,44 @@
 
 public enum ResourceType
 {
-    User,
-    Team,
-    Role,
     Platform,
     Deployment,
     Stack,
 
+    Registry,
     GitRepository,
     GitAccount,
-    Registry,
 
     Alert,
     AlertChannel,
+
+    User,
+    Team,
+    Role,
+
+    Binding,
+    Tag,
+    AutomationAction,
+}
+
+public enum PermissionLevel
+{
+    None = 0,
+    Read = 1 << 0,
+    Write = 1 << 1,
+    Execute = 1 << 2,
+}
+
+public enum SpecificPermission
+{
+    None = 0,
+    Logs = 1 << 0,
+    Inspect = 1 << 1,
+    Apply = 1 << 2,
+    Pull = 1 << 3,
+    Terminal = 1 << 4,
+    ResourceBindings = 1 << 5,
+    Releases = 1 << 6,
 }
 
 public enum ResourceAction
@@ -25,5 +50,6 @@ public enum ResourceAction
     Delete,
     Apply,
     Pull,
-    Exec
+    Terminal,
+    Log
 }

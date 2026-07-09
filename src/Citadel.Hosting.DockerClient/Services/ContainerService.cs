@@ -133,7 +133,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         string? filters = null;
         if (command.Filters?.Count > 0)
         {
-            filters = JsonSerializer.Serialize(command.Filters, FilterJsonContext.Default.DictionaryStringBoolean);
+            filters = JsonSerializer.Serialize(command.Filters, FilterJsonContext.Default.DictionaryStringIDictionaryStringBoolean);
         }
 
         ICollection<ContainerSummary> containerList;
