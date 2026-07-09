@@ -18,7 +18,7 @@ public static class Constants
         public static string ContainersGroup(Guid platformId) => $"containers:{platformId}";
         public static string ImagesGroup(Guid platformId) => $"images:{platformId}";
     }
-    
+
     public const string LocalDockerHostUrl = "http://localhost.docker";
     public const string JwtFilePath = "./data/jwtsecret";
 
