@@ -1,0 +1,165 @@
+syntax = "proto3";
+
+package citadel.edge.v1;
+
+service EdgeAgentService {
+  rpc Connect (stream AgentEnvelope) returns (stream CoreEnvelope);
+}
+
+enum EdgeCommandKind {
+  EDGE_COMMAND_KIND_UNSPECIFIED = 0;
+  PLATFORM_CHECK_HEALTH = 1;
+  PLATFORM_GET_INFO = 2;
+  PLATFORM_STATS_STREAM = 3;
+  PLATFORM_DAEMON_EVENTS_STREAM = 4;
+  CONTAINER_LIST = 10;
+  CONTAINER_LOGS_STREAM = 11;
+  CONTAINER_INSPECT = 12;
+  CONTAINER_CREATE = 13;
+  CONTAINER_START = 14;
+  CONTAINER_STOP = 15;
+  CONTAINER_PAUSE = 16;
+  CONTAINER_UNPAUSE = 17;
+  CONTAINER_RESTART = 18;
+  CONTAINER_DELETE = 19;
+  CONTAINER_STATS_STREAM = 20;
+  CONTAINERS_STATS_STREAM = 21;
+  CONTAINER_EXEC = 22;
+  IMAGE_GET = 30;
+  IMAGE_LIST = 31;
+  IMAGE_INSPECT = 32;
+  IMAGE_DELETE = 33;
+  IMAGE_HISTORY = 34;
+  IMAGE_EXPOSED_PORTS = 35;
+  IMAGE_DISTRIBUTION_INSPECT = 36;
+  IMAGE_PULL_STREAM = 37;
+  VOLUME_LIST = 50;
+  VOLUME_INSPECT = 51;
+  VOLUME_CREATE = 52;
+  VOLUME_DELETE = 53;
+  NETWORK_LIST = 60;
+  NETWORK_INSPECT = 61;
+  NETWORK_CREATE = 62;
+  NETWORK_DELETE = 63;
+  STACK_APPLY_STREAM = 70;
+  DEPLOYMENT_APPLY = 80;
+}
+
+message AgentEnvelope {
+  string envelope_id = 1;
+  string session_id = 2;
+  string command_id = 3;
+
+  oneof body {
+    AgentHello hello = 10;
+    EnrollmentRequest enrollment_request = 11;
+    AuthChallengeResponse auth_challenge_response = 12;
+    AgentHeartbeat heartbeat = 13;
+
+    CommandOutput command_output = 20;
+    CommandCompleted command_completed = 21;
+    CommandFailed command_failed = 22;
+  }
+}
+
+message CoreEnvelope {
+  string envelope_id = 1;
+  string session_id = 2;
+  string command_id = 3;
+
+  oneof body {
+    AuthChallenge auth_challenge = 10;
+    SessionAccepted session_accepted = 11;
+    SessionRejected session_rejected = 12;
+
+    EdgeCommand command = 20;
+    StreamInput stream_input = 21;
+    CancelCommand cancel_command = 22;
+
+    Disconnect disconnect = 30;
+  }
+}
+
+message AgentHello {
+  string platform_id = 1;
+  string agent_id = 2;
+  string agent_fingerprint = 3;
+  string hostname = 4;
+  string agent_version = 5;
+  int32 protocol_version = 6;
+  string capabilities_json = 7;
+}
+
+message EnrollmentRequest {
+  string enrollment_token = 1;
+  bytes public_key = 2;
+  string hostname = 3;
+  string agent_version = 4;
+  int32 protocol_version = 5;
+  string capabilities_json = 6;
+}
+
+message AuthChallenge {
+  bytes nonce = 1;
+  int64 timestamp_unix_seconds = 2;
+}
+
+message AuthChallengeResponse {
+  bytes nonce = 1;
+  int64 timestamp_unix_seconds = 2;
+  bytes signature = 3;
+}
+
+message AgentHeartbeat {
+  bool docker_reachable = 1;
+  string docker_version = 2;
+  string hostname = 3;
+  string agent_version = 4;
+  string capabilities_json = 5;
+}
+
+message SessionAccepted {
+  string platform_id = 1;
+  string agent_id = 2;
+  string session_id = 3;
+}
+
+message SessionRejected {
+  string reason = 1;
+}
+
+message EdgeCommand {
+  string command_id = 1;
+  string platform_id = 2;
+  EdgeCommandKind kind = 3;
+  bytes payload = 4;
+  int32 payload_schema_version = 5;
+  int32 timeout_ms = 6;
+  string correlation_id = 7;
+  bool expects_stream = 8;
+}
+
+message StreamInput {
+  bytes payload = 1;
+}
+
+message CancelCommand {
+  string reason = 1;
+}
+
+message Disconnect {
+  string reason = 1;
+}
+
+message CommandOutput {
+  bytes payload = 1;
+}
+
+message CommandCompleted {
+  int32 status_code = 1;
+}
+
+message CommandFailed {
+  string message = 1;
+  string code = 2;
+}

@@ -85,9 +85,10 @@ public sealed class SafeEnumConverterGenerator : IIncrementalGenerator
                 if (enumType.TypeKind != TypeKind.Enum)
                     continue;
 
-                var ns = enumType.ContainingNamespace.ToDisplayString();
+                var typeName = enumType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 var name = enumType.Name;
-                var key = $"{ns}.{name}";
+                var converterSuffix = GetConverterSuffix(enumType);
+                var key = typeName;
 
                 if (!seen.Add(key))
                     continue;
@@ -95,9 +96,9 @@ public sealed class SafeEnumConverterGenerator : IIncrementalGenerator
                 // Non-nullable converter
                 converters.AppendLine("namespace Citadel.GeneratedConverters");
                 converters.AppendLine("{");
-                converters.AppendLine($"    public sealed class Safe{name}Converter : System.Text.Json.Serialization.JsonConverter<{ns}.{name}>");
+                converters.AppendLine($"    public sealed class Safe{converterSuffix}Converter : System.Text.Json.Serialization.JsonConverter<{typeName}>");
                 converters.AppendLine("    {");
-                converters.AppendLine($"        public override {ns}.{name} Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)");
+                converters.AppendLine($"        public override {typeName} Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)");
                 converters.AppendLine("        {");
                 converters.AppendLine("            var strValue = reader.GetString();");
                 converters.AppendLine("            return strValue switch");
@@ -105,13 +106,13 @@ public sealed class SafeEnumConverterGenerator : IIncrementalGenerator
 
                 foreach (var member in enumType.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue))
                 {
-                    converters.AppendLine($"                \"{member.Name}\" => {ns}.{name}.{member.Name},");
+                    converters.AppendLine($"                \"{member.Name}\" => {typeName}.{member.Name},");
                 }
 
                 converters.AppendLine($"                _ => throw new Hosting.Common.Exceptions.InvalidEnumValueException($\"Invalid value '{{strValue}}' for enum type '{name}'\")");
                 converters.AppendLine("            };\n        }");
                 converters.AppendLine();
-                converters.AppendLine($"        public override void Write(System.Text.Json.Utf8JsonWriter writer, {ns}.{name} value, System.Text.Json.JsonSerializerOptions options)");
+                converters.AppendLine($"        public override void Write(System.Text.Json.Utf8JsonWriter writer, {typeName} value, System.Text.Json.JsonSerializerOptions options)");
                 converters.AppendLine("            => writer.WriteStringValue(value.ToString());");
                 converters.AppendLine("    }");
                 converters.AppendLine("}");
@@ -119,9 +120,9 @@ public sealed class SafeEnumConverterGenerator : IIncrementalGenerator
                 // Nullable converter
                 converters.AppendLine("namespace Citadel.GeneratedConverters");
                 converters.AppendLine("{");
-                converters.AppendLine($"    public sealed class SafeNullable{name}Converter : System.Text.Json.Serialization.JsonConverter<{ns}.{name}?>");
+                converters.AppendLine($"    public sealed class SafeNullable{converterSuffix}Converter : System.Text.Json.Serialization.JsonConverter<{typeName}?>");
                 converters.AppendLine("    {");
-                converters.AppendLine($"        public override {ns}.{name}? Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)");
+                converters.AppendLine($"        public override {typeName}? Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)");
                 converters.AppendLine("        {");
                 converters.AppendLine("            if (reader.TokenType == System.Text.Json.JsonTokenType.Null)");
                 converters.AppendLine("                return null;");
@@ -131,13 +132,13 @@ public sealed class SafeEnumConverterGenerator : IIncrementalGenerator
 
                 foreach (var member in enumType.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue))
                 {
-                    converters.AppendLine($"                \"{member.Name}\" => {ns}.{name}.{member.Name},");
+                    converters.AppendLine($"                \"{member.Name}\" => {typeName}.{member.Name},");
                 }
 
                 converters.AppendLine($"                _ => throw new Hosting.Common.Exceptions.InvalidEnumValueException($\"Invalid value '{{strValue}}' for enum type '{name}'\")");
                 converters.AppendLine("            };\n        }");
                 converters.AppendLine();
-                converters.AppendLine($"        public override void Write(System.Text.Json.Utf8JsonWriter writer, {ns}.{name}? value, System.Text.Json.JsonSerializerOptions options)");
+                converters.AppendLine($"        public override void Write(System.Text.Json.Utf8JsonWriter writer, {typeName}? value, System.Text.Json.JsonSerializerOptions options)");
                 converters.AppendLine("        {");
                 converters.AppendLine("            if (value is null)");
                 converters.AppendLine("                writer.WriteNullValue();");
@@ -147,8 +148,8 @@ public sealed class SafeEnumConverterGenerator : IIncrementalGenerator
                 converters.AppendLine("    }");
                 converters.AppendLine("}");
 
-                registerCalls.AppendLine($"options.Converters.Add(new Citadel.GeneratedConverters.Safe{name}Converter());");
-                registerCalls.AppendLine($"options.Converters.Add(new Citadel.GeneratedConverters.SafeNullable{name}Converter());");
+                registerCalls.AppendLine($"options.Converters.Add(new Citadel.GeneratedConverters.Safe{converterSuffix}Converter());");
+                registerCalls.AppendLine($"options.Converters.Add(new Citadel.GeneratedConverters.SafeNullable{converterSuffix}Converter());");
             }
         }
         var registerSource = new StringBuilder();
@@ -168,6 +169,23 @@ public sealed class SafeEnumConverterGenerator : IIncrementalGenerator
 
         spc.AddSource("SafeEnumConverters.g.cs", registerSource.ToString());
         spc.AddSource("SafeEnumImplementations.g.cs", converters.ToString());
+    }
+
+    private static string GetConverterSuffix(INamedTypeSymbol enumType)
+    {
+        var name = enumType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+            .Replace("global::", string.Empty);
+        var builder = new StringBuilder(name.Length);
+
+        foreach (var ch in name)
+        {
+            if (char.IsLetterOrDigit(ch) || ch == '_')
+            {
+                builder.Append(ch);
+            }
+        }
+
+        return builder.ToString();
     }
 
     private static IPropertySymbol? GetEnumPropertySymbol(GeneratorSyntaxContext context)
