@@ -73,6 +73,7 @@ internal partial class ContainersContext : JsonSerializerContext
 [JsonSerializable(typeof(ClusterInfo))]
 [JsonSerializable(typeof(ObjectVersion))]
 [JsonSerializable(typeof(SystemDataUsageResponse))]
+[JsonSerializable(typeof(BuildPruneResponse))]
 internal partial class SystemContext : JsonSerializerContext
 {
 }
@@ -87,6 +88,7 @@ internal partial class SystemContext : JsonSerializerContext
 [JsonSerializable(typeof(ClusterVolumeSpec))]
 [JsonSerializable(typeof(PublishStatus))]
 [JsonSerializable(typeof(VolumeCreateOptions))]
+[JsonSerializable(typeof(VolumePruneResponse))]
 internal partial class VolumeContext : JsonSerializerContext
 {
 }
@@ -106,6 +108,7 @@ internal partial class VolumeContext : JsonSerializerContext
 [JsonSerializable(typeof(ICollection<ImageManifestSummary>))]
 [JsonSerializable(typeof(ICollection<HistoryResponseItem>))]
 [JsonSerializable(typeof(DistributionInspect))]
+[JsonSerializable(typeof(ImagePruneResponse))]
 internal partial class ImageContext : JsonSerializerContext
 {
 }
@@ -121,7 +124,6 @@ internal partial class ImageContext : JsonSerializerContext
 [JsonSerializable(typeof(ConfigReference))]
 [JsonSerializable(typeof(IPAM))]
 [JsonSerializable(typeof(IPAMConfig))]
-[JsonSerializable(typeof(NetworkPruneResponse))]
 [JsonSerializable(typeof(NetworkPruneResponse))]
 [JsonSerializable(typeof(NetworkingConfig))]
 internal partial class NetworkContext : JsonSerializerContext

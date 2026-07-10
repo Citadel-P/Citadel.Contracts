@@ -13,12 +13,16 @@ public interface IPlatformService
 {
     Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken);
     Task<Result<PlatformInfoResult>> GetPlatformInfo(CancellationToken cancellationToken);
+    Task<Result<PlatformPruneResult>> PruneAsync(DockerPruneResource resource, CancellationToken cancellationToken);
 
     IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
 internal class PlatformService(IDockerClient dockerClient, IContainerService containerService) : IPlatformService
 {
+    private const string EmptyFiltersJson = "{}";
+    private const string UnusedImagesFiltersJson = "{\"dangling\":[\"false\"]}";
+
     public async Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken)
     {
         try
@@ -74,6 +78,100 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         {
             return Result.Failure<PlatformInfoResult>(new InternalServerError(ex.Message));
         }
+    }
+
+    public async Task<Result<PlatformPruneResult>> PruneAsync(DockerPruneResource resource, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return resource switch
+            {
+                DockerPruneResource.All => await PruneAllAsync(cancellationToken),
+                DockerPruneResource.Volume => Map(await dockerClient.VolumePrune(EmptyFiltersJson, cancellationToken), DockerPruneResource.Volume),
+                DockerPruneResource.Network => Map(await dockerClient.NetworkPrune(EmptyFiltersJson, cancellationToken), DockerPruneResource.Network),
+                DockerPruneResource.Image => Map(await dockerClient.ImagePrune(UnusedImagesFiltersJson, cancellationToken), DockerPruneResource.Image),
+                DockerPruneResource.Build => Map(await dockerClient.BuildPrune(
+                    keep_storage: null,
+                    reserved_space: null,
+                    max_used_space: null,
+                    min_free_space: null,
+                    all: true,
+                    filters: EmptyFiltersJson,
+                    cancellationToken), DockerPruneResource.Build),
+                _ => Result.Failure<PlatformPruneResult>(new BadRequestError($"Prune resource '{resource}' is not supported."))
+            };
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<PlatformPruneResult>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<PlatformPruneResult>(new InternalServerError(ex.Message));
+        }
+    }
+
+    private async Task<PlatformPruneResult> PruneAllAsync(CancellationToken cancellationToken)
+    {
+        var volumeResult = Map(await dockerClient.VolumePrune(EmptyFiltersJson, cancellationToken), DockerPruneResource.Volume);
+        var networkResult = Map(await dockerClient.NetworkPrune(EmptyFiltersJson, cancellationToken), DockerPruneResource.Network);
+        var imageResult = Map(await dockerClient.ImagePrune(UnusedImagesFiltersJson, cancellationToken), DockerPruneResource.Image);
+        var buildResult = Map(await dockerClient.BuildPrune(
+            keep_storage: null,
+            reserved_space: null,
+            max_used_space: null,
+            min_free_space: null,
+            all: true,
+            filters: EmptyFiltersJson,
+            cancellationToken), DockerPruneResource.Build);
+
+        return PlatformPruneResult.Combine(DockerPruneResource.All, [volumeResult, networkResult, imageResult, buildResult]);
+    }
+
+    private static PlatformPruneResult Map(VolumePruneResponse response, DockerPruneResource resource)
+        => PlatformPruneResult.Empty(resource) with
+        {
+            SpaceReclaimed = response.SpaceReclaimed ?? 0,
+            VolumesDeleted = [.. response.VolumesDeleted ?? []]
+        };
+
+    private static PlatformPruneResult Map(NetworkPruneResponse response, DockerPruneResource resource)
+        => PlatformPruneResult.Empty(resource) with
+        {
+            NetworksDeleted = [.. response.NetworksDeleted ?? []]
+        };
+
+    private static PlatformPruneResult Map(ImagePruneResponse response, DockerPruneResource resource)
+        => PlatformPruneResult.Empty(resource) with
+        {
+            SpaceReclaimed = response.SpaceReclaimed ?? 0,
+            ImagesDeleted = MapImagesDeleted(response.ImagesDeleted)
+        };
+
+    private static PlatformPruneResult Map(BuildPruneResponse response, DockerPruneResource resource)
+        => PlatformPruneResult.Empty(resource) with
+        {
+            SpaceReclaimed = response.SpaceReclaimed ?? 0,
+            BuildCacheDeleted = [.. response.CachesDeleted ?? []]
+        };
+
+    private static IReadOnlyList<string> MapImagesDeleted(IEnumerable<ImageDeleteResponseItem>? items)
+    {
+        var deleted = new List<string>();
+        foreach (var item in items ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(item.Deleted))
+            {
+                deleted.Add(item.Deleted);
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.Untagged))
+            {
+                deleted.Add(item.Untagged);
+            }
+        }
+
+        return deleted;
     }
 
     private async Task<PlatformStatResult> GetSystemStats(long memTotal, long cpuCount, CancellationToken cancellationToken)

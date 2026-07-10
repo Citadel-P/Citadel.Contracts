@@ -8,9 +8,32 @@ package citadel.platforms.v1;
 service PlatformService {
     rpc GetPlatformInfo (google.protobuf.Empty) returns (citadel.shared_models.v1.PlatformInfoResponse);
     rpc CheckHealth (google.protobuf.Empty) returns (CheckHealthResponse);
+    rpc Prune (PruneRequest) returns (PruneResponse);
 
     rpc StreamPlatformStats (PlatformStatsRequest) returns (stream PlatformStatsResponse);
     rpc StreamDaemonEvent (google.protobuf.Empty) returns (stream DaemonEventResponse);
+}
+
+enum PruneResource {
+    PRUNE_RESOURCE_UNSPECIFIED = 0;
+    PRUNE_RESOURCE_ALL = 1;
+    PRUNE_RESOURCE_VOLUME = 2;
+    PRUNE_RESOURCE_NETWORK = 3;
+    PRUNE_RESOURCE_IMAGE = 4;
+    PRUNE_RESOURCE_BUILD = 5;
+}
+
+message PruneRequest {
+    PruneResource resource = 1;
+}
+
+message PruneResponse {
+    PruneResource resource = 1;
+    int64 spaceReclaimed = 2;
+    repeated string volumesDeleted = 3;
+    repeated string networksDeleted = 4;
+    repeated string imagesDeleted = 5;
+    repeated string buildCacheDeleted = 6;
 }
 
 message PlatformStatsRequest {
