@@ -35,6 +35,7 @@ public static class PermissionMatrix
         [ResourceType.Binding] = PermissionCapabilitySet.Create(),
         [ResourceType.Tag] = PermissionCapabilitySet.Create(),
         [ResourceType.AutomationAction] = PermissionCapabilitySet.Create(),
+        [ResourceType.License] = PermissionCapabilitySet.Create(),
         [ResourceType.Registry] = PermissionCapabilitySet.Create(),
         [ResourceType.Alert] = PermissionCapabilitySet.Create(),
         [ResourceType.AlertChannel] = PermissionCapabilitySet.Create(),
