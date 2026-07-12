@@ -36,6 +36,9 @@ public static class PermissionMatrix
         [ResourceType.Tag] = PermissionCapabilitySet.Create(),
         [ResourceType.AutomationAction] = PermissionCapabilitySet.Create(),
         [ResourceType.License] = PermissionCapabilitySet.Create(),
+        [ResourceType.BackupRepository] = PermissionCapabilitySet.Create(),
+        [ResourceType.BackupPolicy] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Restore, PermissionLevel.Read)),
         [ResourceType.Registry] = PermissionCapabilitySet.Create(),
         [ResourceType.Alert] = PermissionCapabilitySet.Create(),
         [ResourceType.AlertChannel] = PermissionCapabilitySet.Create(),
