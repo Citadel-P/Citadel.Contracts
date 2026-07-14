@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-apk add --no-cache bash git ca-certificates docker-cli
+apk add --no-cache bash git ca-certificates docker-cli restic
 
 apk add --no-cache --virtual .build-deps curl
 
