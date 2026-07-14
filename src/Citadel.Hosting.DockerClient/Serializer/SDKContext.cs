@@ -55,6 +55,7 @@ namespace Hosting.DockerClient.Serializer;
 [JsonSerializable(typeof(IExecSession))]
 [JsonSerializable(typeof(ExecConfig))]
 [JsonSerializable(typeof(ExecStartConfig))]
+[JsonSerializable(typeof(ExecInspectResponse))]
 [JsonSerializable(typeof(IDResponse))]
 internal partial class ContainersContext : JsonSerializerContext
 {

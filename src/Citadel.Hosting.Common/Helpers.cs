@@ -405,5 +405,8 @@ public static class Helpers
                 SpecificPermission.Pull |
                 SpecificPermission.Terminal |
                 SpecificPermission.ResourceBindings |
-                SpecificPermission.Releases);
+                SpecificPermission.Releases |
+                SpecificPermission.Restore |
+                SpecificPermission.Browse |
+                SpecificPermission.Download);
 }

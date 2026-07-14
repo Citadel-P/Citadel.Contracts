@@ -23,6 +23,7 @@ public enum ResourceType
     License,
     BackupRepository,
     BackupPolicy,
+    Volume,
 }
 
 public enum PermissionLevel
@@ -44,6 +45,8 @@ public enum SpecificPermission
     ResourceBindings = 1 << 5,
     Releases = 1 << 6,
     Restore = 1 << 7,
+    Browse = 1 << 8,
+    Download = 1 << 9,
 }
 
 public enum ResourceAction
