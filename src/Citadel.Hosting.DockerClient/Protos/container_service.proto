@@ -17,6 +17,7 @@ service ContainerService {
   rpc Create (CreateContainerRequest) returns (CreateContainerResponse);
 
   rpc Exec (stream ExecClientMessage) returns (stream ExecServerMessage);
+  rpc ExecBinary (ExecBinaryRequest) returns (stream ExecServerMessage);
   rpc StreamContainerLogs (ContainerLogRequest) returns (stream ContainerLogResponse);
   rpc StreamContainersStats (StreamContainersStatsRequest) returns (stream ContainersStatsResponse);
   rpc StreamContainerStats (StreamContainerStatsRequest) returns (stream citadel.shared_models.v1.ContainerMessage);
@@ -105,6 +106,15 @@ message CreateContainerRequest {
     map<string, citadel.shared_models.v1.EndpointSettings> Networks = 15;
     repeated string EntryPoint = 16;
     repeated string Command = 17;
+    google.protobuf.Int64Value MemorySwap = 18;
+    google.protobuf.Int64Value PidsLimit = 19;
+    google.protobuf.BoolValue Privileged = 20;
+    google.protobuf.BoolValue ReadonlyRootfs = 21;
+    repeated citadel.shared_models.v1.Mount Mounts = 22;
+    repeated string CapAdd = 23;
+    repeated string CapDrop = 24;
+    repeated string SecurityOpt = 25;
+    google.protobuf.StringValue NetworkMode = 26;
 }
 
 message ExecClientMessage {
@@ -128,6 +138,15 @@ message ExecStdin {
 message ExecResize {
   int32 cols = 1;
   int32 rows = 2;
+}
+
+message ExecBinaryRequest {
+  string container_id = 1;
+  repeated string cmd = 2;
+  map<string, string> env = 3;
+  google.protobuf.BoolValue attach_stdout = 4;
+  google.protobuf.BoolValue attach_stderr = 5;
+  bool tty = 6;
 }
 
 message ExecServerMessage {

@@ -6,6 +6,7 @@ using Hosting.DockerClient.Serializer;
 using LightResults;
 using Microsoft.Extensions.Logging;
 using Refit;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Numerics;
@@ -23,6 +24,7 @@ public interface IContainerService
     Task<Result<string>> CreateAsync(CreateContainersCommand command, CancellationToken cancellationToken);
     Task<Result> DeleteAsync(DeleteContainersCommand command, CancellationToken cancellationToken = default);
     Task<Result<IExecSession>> ExecAsync(string containerId, string[] cmd, CancellationToken cancellationToken);
+    Task<Result<BinaryExecSession>> ExecBinaryAsync(BinaryExecCommand command, CancellationToken cancellationToken);
 
     IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
     IAsyncEnumerable<ContainerResult> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
@@ -254,7 +256,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                 }
                 catch (ApiException ex)
                 {
-                    results.Add(new OperationResult(id, false, ex.Message));
+                    results.Add(new OperationResult(id, false, GetDockerErrorMessage(ex)));
                 }
                 catch (Exception)
                 {
@@ -264,6 +266,11 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
         return results;
     }
+
+    private static string GetDockerErrorMessage(ApiException exception)
+        => exception.ToError().IsFailure(out var error)
+            ? error.Message
+            : exception.Message;
 
     private record OperationResult(string Id, bool IsSuccess, string? Error);
 
@@ -395,7 +402,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
             var exec = await dockerClient.ContainerExec(containerId, config, cancellationToken);
 
-            var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(start, SDKContext.JsonSerializerOptions);
+            var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(start, ContainersContext.Default.ExecStartConfig);
             var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"http://localhost/exec/{exec.Id}/start"))
             {
                 Content = new ByteArrayContent(payloadBytes)
@@ -433,6 +440,64 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         catch (Exception ex)
         {
             return Result.Failure<IExecSession>(ex.Message);
+        }
+    }
+
+    public async Task<Result<BinaryExecSession>> ExecBinaryAsync(BinaryExecCommand command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var config = new ExecConfig
+            {
+                Tty = command.Tty,
+                AttachStdin = false,
+                AttachStdout = command.AttachStdout,
+                AttachStderr = command.AttachStderr,
+                Cmd = command.Command.ToArray(),
+                Env = command.Environment?.Select(kvp => $"{kvp.Key}={kvp.Value}").ToArray(),
+                Privileged = false
+            };
+
+            var start = new ExecStartConfig
+            {
+                Tty = command.Tty,
+                Detach = false
+            };
+
+            var exec = await dockerClient.ContainerExec(command.ContainerId, config, cancellationToken);
+
+            var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(start, ContainersContext.Default.ExecStartConfig);
+            var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"http://localhost/exec/{exec.Id}/start"))
+            {
+                Content = new ByteArrayContent(payloadBytes)
+            };
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            request.Content.Headers.ContentLength = payloadBytes.Length;
+            request.Headers.Connection.Add("Upgrade");
+            request.Headers.Upgrade.Add(new ProductHeaderValue("tcp"));
+
+            var stream = await dockerConnection.OpenHijackedStreamAsync(request, cancellationToken).ConfigureAwait(false);
+
+            return new BinaryExecSession
+            {
+                Output = command.Tty
+                    ? ReadRawBinaryStreamAsync(stream, cancellationToken)
+                    : ReadMultiplexedBinaryStreamAsync(stream, cancellationToken),
+                GetExitCodeAsync = async ct =>
+                {
+                    var inspection = await dockerClient.ExecInspect(exec.Id, ct).ConfigureAwait(false);
+                    return inspection.ExitCode;
+                },
+                CleanupAsync = stream.DisposeAsync
+            };
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<BinaryExecSession>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<BinaryExecSession>(ex.Message);
         }
     }
 
@@ -491,6 +556,70 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
             yield return results;
         }
+    }
+
+    private static async IAsyncEnumerable<BinaryExecChunk> ReadRawBinaryStreamAsync(
+        Stream stream,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var buffer = new byte[81920];
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                yield break;
+
+            yield return new BinaryExecChunk(BinaryExecStream.Stdout, buffer.AsMemory(0, read).ToArray());
+        }
+    }
+
+    private static async IAsyncEnumerable<BinaryExecChunk> ReadMultiplexedBinaryStreamAsync(
+        Stream stream,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var header = new byte[8];
+        while (true)
+        {
+            var headerRead = await ReadExactOrEndAsync(stream, header, cancellationToken).ConfigureAwait(false);
+            if (headerRead == 0)
+                yield break;
+
+            if (headerRead < header.Length)
+                throw new InvalidDataException("Docker exec stream ended with a partial frame header.");
+
+            var payloadLength = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(4, 4));
+            if (payloadLength < 0)
+                throw new InvalidDataException("Docker exec stream returned a negative frame length.");
+
+            if (payloadLength == 0)
+                continue;
+
+            var payload = new byte[payloadLength];
+            var payloadRead = await ReadExactOrEndAsync(stream, payload, cancellationToken).ConfigureAwait(false);
+            if (payloadRead < payloadLength)
+                throw new InvalidDataException("Docker exec stream ended with a partial frame payload.");
+
+            var streamType = header[0] == 2
+                ? BinaryExecStream.Stderr
+                : BinaryExecStream.Stdout;
+
+            yield return new BinaryExecChunk(streamType, payload);
+        }
+    }
+
+    private static async Task<int> ReadExactOrEndAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        while (total < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                return total;
+
+            total += read;
+        }
+
+        return total;
     }
 
     private static T SafeCast<T>(T value) where T : INumber<T> =>
