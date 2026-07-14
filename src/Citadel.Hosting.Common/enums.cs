@@ -20,6 +20,10 @@ public enum ResourceType
     Binding,
     Tag,
     AutomationAction,
+    License,
+    BackupRepository,
+    BackupPolicy,
+    Volume,
 }
 
 public enum PermissionLevel
@@ -40,6 +44,9 @@ public enum SpecificPermission
     Terminal = 1 << 4,
     ResourceBindings = 1 << 5,
     Releases = 1 << 6,
+    Restore = 1 << 7,
+    Browse = 1 << 8,
+    Download = 1 << 9,
 }
 
 public enum ResourceAction

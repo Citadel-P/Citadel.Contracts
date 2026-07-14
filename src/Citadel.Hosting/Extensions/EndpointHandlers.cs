@@ -60,7 +60,7 @@ public static class EndpointHandlers
         {
             return statusCode == 400
                 ? TypedResults.Problem(ToValidationProblem(result))
-                : TypedResults.Problem(error?.Message, statusCode: statusCode);
+                : TypedResults.Problem(error?.Message, statusCode: statusCode, extensions: ToProblemExtensions(error));
         }
         
         return TypedResults.Problem(error?.Message ?? $"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
@@ -100,5 +100,13 @@ public static class EndpointHandlers
         }
 
         return new HttpValidationProblemDetails(errors);
+    }
+
+    private static Dictionary<string, object?>? ToProblemExtensions(IError? error)
+    {
+        if (error is null || error.Metadata.Count == 0)
+            return null;
+
+        return error.Metadata.ToDictionary(kvp => kvp.Key, kvp => (object?)kvp.Value);
     }
 }

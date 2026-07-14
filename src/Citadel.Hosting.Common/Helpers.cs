@@ -15,6 +15,7 @@ namespace Hosting.Common;
 public static class Helpers
 {
     private static readonly Random Rng = new();
+    private static readonly object HubKeyLock = new();
 
     /// <summary>
     /// Gets the jwt signing key from the specified file
@@ -71,29 +72,46 @@ public static class Helpers
 
     public static string GetOrCreatePublicKey()
     {
-        var dir = Path.GetDirectoryName(Constants.PublicKeyFile)!;
-        Directory.CreateDirectory(dir);
-
-        if (!File.Exists(Constants.PublicKeyFile))
+        lock (HubKeyLock)
         {
-            GenerateKeys();
+            EnsureHubKeyDirectory();
+
+            if (!File.Exists(Constants.PublicKeyFile) || !File.Exists(Constants.PrivateKeyFile))
+            {
+                GenerateKeys();
+            }
+
+            var publicBytes = File.ReadAllBytes(Constants.PublicKeyFile);
+            return Convert.ToBase64String(publicBytes);
         }
-        var publicBytes = File.ReadAllBytes(Constants.PublicKeyFile);
-        return Convert.ToBase64String(publicBytes);
     }
 
     public static Key GetOrCreatePrivateKey()
     {
-        var dir = Path.GetDirectoryName(Constants.PrivateKeyFile)!;
-        Directory.CreateDirectory(dir);
-
-        if (!File.Exists(Constants.PrivateKeyFile))
+        lock (HubKeyLock)
         {
-            GenerateKeys();
-        }
+            EnsureHubKeyDirectory();
 
-        var privateBytes = File.ReadAllBytes(Constants.PrivateKeyFile);
-        return Key.Import(SignatureAlgorithm.Ed25519, privateBytes, KeyBlobFormat.RawPrivateKey);
+            if (!File.Exists(Constants.PrivateKeyFile) || !File.Exists(Constants.PublicKeyFile))
+            {
+                GenerateKeys();
+            }
+
+            var privateBytes = File.ReadAllBytes(Constants.PrivateKeyFile);
+            return Key.Import(SignatureAlgorithm.Ed25519, privateBytes, KeyBlobFormat.RawPrivateKey);
+        }
+    }
+
+    public static string RotateHubKeyPair()
+    {
+        lock (HubKeyLock)
+        {
+            EnsureHubKeyDirectory();
+            GenerateKeys();
+
+            var publicBytes = File.ReadAllBytes(Constants.PublicKeyFile);
+            return Convert.ToBase64String(publicBytes);
+        }
     }
 
     public static PublicKey LoadHubPublicKeyFromEnv(string envVarName = "HUB_PUBLIC_KEY")
@@ -116,15 +134,30 @@ public static class Helpers
 
         using var key = new Key(algo, creationParams);
 
-        // Export private key
         var privateBytes = key.Export(KeyBlobFormat.RawPrivateKey);
-        File.WriteAllBytes(Constants.PrivateKeyFile, privateBytes);
-
-        // Export public key 
         var publicBytes = key.Export(KeyBlobFormat.RawPublicKey);
-        File.WriteAllBytes(Constants.PublicKeyFile, publicBytes);
+
+        var privateTempFile = $"{Constants.PrivateKeyFile}.{Guid.NewGuid():N}.tmp";
+        var publicTempFile = $"{Constants.PublicKeyFile}.{Guid.NewGuid():N}.tmp";
+
+        File.WriteAllBytes(privateTempFile, privateBytes);
+        File.WriteAllBytes(publicTempFile, publicBytes);
+
+        File.Move(privateTempFile, Constants.PrivateKeyFile, true);
+        File.Move(publicTempFile, Constants.PublicKeyFile, true);
 
         Console.WriteLine($"🔒 Keys generated:\n- Private: {Constants.PrivateKeyFile}\n- Public: {Constants.PublicKeyFile}");
+    }
+
+    private static void EnsureHubKeyDirectory()
+    {
+        var privateKeyDir = Path.GetDirectoryName(Constants.PrivateKeyFile);
+        if (!string.IsNullOrWhiteSpace(privateKeyDir))
+            Directory.CreateDirectory(privateKeyDir);
+
+        var publicKeyDir = Path.GetDirectoryName(Constants.PublicKeyFile);
+        if (!string.IsNullOrWhiteSpace(publicKeyDir))
+            Directory.CreateDirectory(publicKeyDir);
     }
 
     private static string CreateRandomKey()
@@ -372,5 +405,8 @@ public static class Helpers
                 SpecificPermission.Pull |
                 SpecificPermission.Terminal |
                 SpecificPermission.ResourceBindings |
-                SpecificPermission.Releases);
+                SpecificPermission.Releases |
+                SpecificPermission.Restore |
+                SpecificPermission.Browse |
+                SpecificPermission.Download);
 }
