@@ -17,6 +17,10 @@ public static class Constants
         public static string DeploymentGroup(Guid deploymentId) => $"deployment:{deploymentId}";
         public static string BackupRepositoryGroup(Guid backupRepositoryId) => $"backup-repository:{backupRepositoryId}";
         public static string BackupPolicyGroup(Guid backupPolicyId) => $"backup-policy:{backupPolicyId}";
+        public static string BackupRunGroup(Guid backupRunId) => $"backup-run:{backupRunId}";
+        public static string BackupRunsGroup(Guid backupPolicyId) => $"backup-runs:{backupPolicyId}";
+        public static string BackupRestoreRunGroup(Guid backupRestoreRunId) => $"backup-restore-run:{backupRestoreRunId}";
+        public static string BackupRestoreRunsGroup(Guid backupPolicyId) => $"backup-restore-runs:{backupPolicyId}";
         public static string AutomationActionGroup(Guid automationActionId) => $"automation-action:{automationActionId}";
         public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon:{platformId}";
         public static string ContainerInfoGroup(string containerId) => $"container-info:{containerId}";
