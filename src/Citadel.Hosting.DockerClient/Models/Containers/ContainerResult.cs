@@ -10,7 +10,8 @@ public sealed record ContainerResult (
     string? ImageID = null,
     IDictionary<string, IReadOnlyList<PortBinding>>? Ports = null,
     ContainerSummaryState? State = null,
-    ContainerStatResult? ContainerStat = null);
+    ContainerStatResult? ContainerStat = null,
+    Guid? StackId = null);
 
 public record struct ContainerStatResult (
     double MemoryLimit,

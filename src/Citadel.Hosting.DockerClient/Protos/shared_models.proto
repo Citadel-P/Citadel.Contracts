@@ -18,6 +18,7 @@ message ContainerMessage {
     map<string, HostPortBindingList> Ports = 11;
     ContainerStatMessage containerStatMessage = 12;
     google.protobuf.StringValue stack = 13;
+    string stackId = 14;
 }
 
 message HostPortBindingList {
