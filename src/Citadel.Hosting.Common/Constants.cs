@@ -10,6 +10,7 @@ public static class Constants
         public static string GitRepositoriesGroup => "git-repositories";
         public static string BackupRepositoriesGroup => "backup-repositories";
         public static string BackupPoliciesGroup => "backup-policies";
+        public static string BuildProjectsGroup => "build-projects";
         public static string AutomationActionsGroup => "automation-actions";
         public static string StackGroup(Guid stackId) => $"stack:{stackId}";
         public static string StackInfoGroup(Guid stackId) => $"stack-info:{stackId}";
@@ -21,6 +22,9 @@ public static class Constants
         public static string BackupRunsGroup(Guid backupPolicyId) => $"backup-runs:{backupPolicyId}";
         public static string BackupRestoreRunGroup(Guid backupRestoreRunId) => $"backup-restore-run:{backupRestoreRunId}";
         public static string BackupRestoreRunsGroup(Guid backupPolicyId) => $"backup-restore-runs:{backupPolicyId}";
+        public static string BuildProjectGroup(Guid buildProjectId) => $"build-project:{buildProjectId}";
+        public static string BuildRunsGroup(Guid buildProjectId) => $"build-runs:{buildProjectId}";
+        public static string BuildRunGroup(Guid buildRunId) => $"build-run:{buildRunId}";
         public static string AutomationActionGroup(Guid automationActionId) => $"automation-action:{automationActionId}";
         public static string DockerDaemonGroup(Guid platformId) => $"docker-daemon:{platformId}";
         public static string ContainerInfoGroup(string containerId) => $"container-info:{containerId}";

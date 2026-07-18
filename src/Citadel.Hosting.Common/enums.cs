@@ -24,6 +24,7 @@ public enum ResourceType
     BackupRepository,
     BackupPolicy,
     Volume,
+    Build,
 }
 
 public enum PermissionLevel

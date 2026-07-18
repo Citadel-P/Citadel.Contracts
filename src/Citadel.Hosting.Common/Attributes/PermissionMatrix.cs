@@ -39,6 +39,8 @@ public static class PermissionMatrix
         [ResourceType.BackupRepository] = PermissionCapabilitySet.Create(),
         [ResourceType.BackupPolicy] = PermissionCapabilitySet.Create(
             (SpecificPermission.Restore, PermissionLevel.Read)),
+        [ResourceType.Build] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Apply, PermissionLevel.Read)),
         [ResourceType.Volume] = PermissionCapabilitySet.Create(
             (SpecificPermission.Browse, PermissionLevel.Read),
             (SpecificPermission.Download, PermissionLevel.Read)),
