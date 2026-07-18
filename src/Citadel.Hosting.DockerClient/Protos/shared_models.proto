@@ -18,6 +18,7 @@ message ContainerMessage {
     map<string, HostPortBindingList> Ports = 11;
     ContainerStatMessage containerStatMessage = 12;
     google.protobuf.StringValue stack = 13;
+    string stackId = 14;
 }
 
 message HostPortBindingList {
@@ -450,6 +451,7 @@ message PlatformInfoResponse {
     string serverVersion = 14; 
     SwarmInfoMessage swarmInfo = 15;
     PlatformStatMessage platformStat = 16;
+    string agentRuntimeImage = 17;
 }
 
 message SwarmInfoMessage {

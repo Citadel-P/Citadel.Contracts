@@ -16,7 +16,8 @@ public sealed record PlatformInfoResult(
     long MemoryTotal,
     string ServerVersion,
     SwarmInfoResult? SwarmInfo,
-    PlatformStatResult? PlatformStatistics = null);
+    PlatformStatResult? PlatformStatistics = null,
+    string? AgentRuntimeImage = null);
 
 public sealed record PlatformStreamResult (
     int NetworkCount,

@@ -4,6 +4,8 @@ namespace Hosting.DockerClient.Mappers;
 
 internal static class ContainerMappers
 {
+    private const string CitadelStackIdLabel = "com.citadel.stack-id";
+
     public static IEnumerable<ContainerResult> Map(this ICollection<ContainerSummary> containers)
     => containers.Select(Map);
 
@@ -19,8 +21,19 @@ internal static class ContainerMappers
             Created: container.Created,
             ImageID: container.ImageID,
             Name: container.Names?.ElementAt(0) ?? "N/A",
-            Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null
+            Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null,
+            StackId: GetStackId(container.Labels)
         );
+    }
+
+    private static Guid? GetStackId(IDictionary<string, string>? labels)
+    {
+        if (labels is null || !labels.TryGetValue(CitadelStackIdLabel, out var value))
+            return null;
+
+        return Guid.TryParse(value, out var stackId)
+            ? stackId
+            : null;
     }
 
     public static Dictionary<string, IReadOnlyList<PortBinding>> Map(this ICollection<Port> ports)

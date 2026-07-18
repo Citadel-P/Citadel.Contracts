@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace Hosting.DockerClient.Services;
 
@@ -122,13 +123,14 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         try
         {
             var isServiceScopedApply = applyCommand.ServiceNames is { Count: > 0 };
+            var composeInvocation = new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory);
 
             if (applyCommand.DestroyBeforeDeploy && !isServiceScopedApply)
             {
                 yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
 
                 await foreach (var result in RunDockerComposeDownAsync(
-                    new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory),
+                    composeInvocation,
                     workingDirectory,
                     processEnvironment,
                     cancellationToken))
@@ -180,7 +182,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
             }
 
             await foreach (var result in RunDockerComposeUpAsync(
-                new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory),
+                composeInvocation,
                 applyCommand.ServiceNames,
                 applyCommand.PullImages,
                 workingDirectory,
@@ -215,6 +217,16 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
                         yield break;
                     }
                 }
+            }
+
+            var composeStatus = await InspectComposeStatusAsync(
+                composeInvocation,
+                workingDirectory,
+                processEnvironment,
+                cancellationToken);
+            if (composeStatus.Status is not null)
+            {
+                yield return StackApplyResult.ComposeStatus(composeStatus.Status);
             }
 
             applySucceeded = true;
@@ -540,6 +552,205 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         return [.. args];
     }
 
+    private async Task<ComposeStatusInspection> InspectComposeStatusAsync(
+        ComposeInvocation compose,
+        string workingDirectory,
+        Dictionary<string, string> environmentVariables,
+        CancellationToken cancellationToken)
+    {
+        var result = await commandExecutor.ExecuteAsync(
+            DockerExecutable,
+            BuildComposePsJsonArguments(compose),
+            environmentVariables,
+            workingDirectory,
+            cancellationToken);
+
+        if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.StandardOutput))
+            return ComposeStatusInspection.Unknown;
+
+        var containers = ParseComposePsJson(result.StandardOutput);
+        return EvaluateComposeStatus(containers);
+    }
+
+    private static string[] BuildComposePsJsonArguments(ComposeInvocation compose)
+    {
+        var args = BuildComposeBaseArguments(compose);
+        args.Add("ps");
+        args.Add("--format");
+        args.Add("json");
+
+        return [.. args];
+    }
+
+    private static IReadOnlyList<ComposePsContainer> ParseComposePsJson(string output)
+    {
+        var trimmed = output.Trim();
+        if (trimmed.Length == 0)
+            return [];
+
+        try
+        {
+            using var document = JsonDocument.Parse(trimmed);
+            if (document.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                return document.RootElement
+                    .EnumerateArray()
+                    .Select(ParseComposePsContainer)
+                    .ToArray();
+            }
+
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
+                return [ParseComposePsContainer(document.RootElement)];
+        }
+        catch (JsonException)
+        {
+            var containers = new List<ComposePsContainer>();
+            foreach (var line in trimmed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(line);
+                    if (document.RootElement.ValueKind == JsonValueKind.Object)
+                        containers.Add(ParseComposePsContainer(document.RootElement));
+                }
+                catch (JsonException)
+                {
+                    return [];
+                }
+            }
+
+            return containers;
+        }
+
+        return [];
+    }
+
+    private static ComposePsContainer ParseComposePsContainer(JsonElement element)
+        => new(
+            State: GetString(element, "State"),
+            Health: GetString(element, "Health"),
+            ExitCode: GetInt(element, "ExitCode"));
+
+    private static ComposeStatusInspection EvaluateComposeStatus(IReadOnlyList<ComposePsContainer> containers)
+    {
+        if (containers.Count == 0)
+            return ComposeStatusInspection.Unknown;
+
+        var hasRunning = false;
+        var hasPending = false;
+        var hasPaused = false;
+        var hasStopped = false;
+        var hasDegraded = false;
+
+        foreach (var container in containers)
+        {
+            var state = container.State.Trim().ToLowerInvariant();
+            var health = container.Health.Trim().ToLowerInvariant();
+
+            if (health == "unhealthy" || state is "dead" or "removing")
+            {
+                hasDegraded = true;
+                continue;
+            }
+
+            if (state == "exited")
+            {
+                if (container.ExitCode is > 0)
+                {
+                    hasDegraded = true;
+                }
+                else
+                {
+                    hasStopped = true;
+                }
+
+                continue;
+            }
+
+            if (state == "running")
+            {
+                if (health == "starting")
+                {
+                    hasPending = true;
+                }
+                else
+                {
+                    hasRunning = true;
+                }
+
+                continue;
+            }
+
+            if (state == "paused")
+            {
+                hasPaused = true;
+                continue;
+            }
+
+            if (state is "created" or "restarting")
+            {
+                hasPending = true;
+                continue;
+            }
+
+            hasDegraded = true;
+        }
+
+        if (hasDegraded)
+            return new("Degraded");
+
+        if (hasPending)
+            return new("Pending");
+
+        if (hasPaused)
+            return hasRunning || hasStopped
+                ? new("Degraded")
+                : new("Paused");
+
+        if (hasRunning)
+            return hasStopped
+                ? new("Degraded")
+                : new("Healthy");
+
+        return hasStopped
+            ? new("Stopped")
+            : ComposeStatusInspection.Unknown;
+    }
+
+    private static string GetString(JsonElement element, string propertyName)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
+                && property.Value.ValueKind == JsonValueKind.String)
+            {
+                return property.Value.GetString() ?? string.Empty;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static int? GetInt(JsonElement element, string propertyName)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt32(out var value))
+                return value;
+
+            if (property.Value.ValueKind == JsonValueKind.String
+                && int.TryParse(property.Value.GetString(), out value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
     private static List<string> BuildComposeBaseArguments(ComposeInvocation compose)
     {
         var args = new List<string> { "compose" };
@@ -578,6 +789,13 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         string? ProjectDirectory);
 
     private sealed record MountedSecretFiles(string SecretsDirectory, string OverrideFilePath);
+
+    private sealed record ComposePsContainer(string State, string Health, int? ExitCode);
+
+    private sealed record ComposeStatusInspection(string? Status)
+    {
+        public static ComposeStatusInspection Unknown { get; } = new((string?)null);
+    }
 
     private static Dictionary<string, string> BuildProcessEnvironment(IEnumerable<string>? environmentVariables)
     {

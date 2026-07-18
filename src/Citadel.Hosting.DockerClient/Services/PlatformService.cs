@@ -36,7 +36,12 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         }
     }
 
-    public async Task<Result<PlatformInfoResult>> GetPlatformInfo(CancellationToken cancellationToken)
+    public Task<Result<PlatformInfoResult>> GetPlatformInfo(CancellationToken cancellationToken)
+        => GetPlatformInfo(cancellationToken, includeAgentRuntimeImage: true);
+
+    private async Task<Result<PlatformInfoResult>> GetPlatformInfo(
+        CancellationToken cancellationToken,
+        bool includeAgentRuntimeImage)
     {
         try
         {
@@ -45,10 +50,14 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             var volumesTsk = dockerClient.VolumeList(null, cancellationToken);
             var cpuCount = Math.Max(1, sysInfo.NCPU ?? 1);
             var statsTsk = GetSystemStats(sysInfo.MemTotal ?? 0, cpuCount, cancellationToken);
+            var agentRuntimeImageTsk = includeAgentRuntimeImage
+                ? ResolveAgentRuntimeImageAsync(cancellationToken)
+                : Task.FromResult<string?>(null);
 
             var stats = await statsTsk;
             var networks = await networksTsk;
             var volumes = await volumesTsk;
+            var agentRuntimeImage = await agentRuntimeImageTsk;
 
             var message = sysInfo.Map() with
             {
@@ -65,7 +74,8 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
                     ContainersRunning: stats.ContainersRunning,
                     ContainersPaused: stats.ContainersPaused,
                     ContainersStopped: stats.ContainersStopped
-                    )
+                    ),
+                AgentRuntimeImage = agentRuntimeImage
             };
             
             return message;
@@ -109,6 +119,23 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         {
             return Result.Failure<PlatformPruneResult>(new InternalServerError(ex.Message));
         }
+    }
+
+    private async Task<string?> ResolveAgentRuntimeImageAsync(CancellationToken cancellationToken)
+    {
+        var containerId = Environment.MachineName;
+        if (string.IsNullOrWhiteSpace(containerId))
+            return null;
+
+        var containerResult = await containerService.InspectAsync(containerId, cancellationToken).ConfigureAwait(false);
+        if (!containerResult.IsSuccess(out var container))
+            return null;
+
+        var image = string.IsNullOrWhiteSpace(container.Config?.Image)
+            ? container.Image
+            : container.Config.Image;
+
+        return string.IsNullOrWhiteSpace(image) ? null : image.Trim();
     }
 
     private async Task<PlatformPruneResult> PruneAllAsync(CancellationToken cancellationToken)
@@ -251,7 +278,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            var platform = await GetPlatformInfo(cancellationToken);
+            var platform = await GetPlatformInfo(cancellationToken, includeAgentRuntimeImage: false);
             if (platform.IsSuccess(out var platformInfo))
             {
                 yield return platformInfo.Map();
