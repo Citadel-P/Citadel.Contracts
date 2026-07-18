@@ -451,6 +451,7 @@ message PlatformInfoResponse {
     string serverVersion = 14; 
     SwarmInfoMessage swarmInfo = 15;
     PlatformStatMessage platformStat = 16;
+    string agentRuntimeImage = 17;
 }
 
 message SwarmInfoMessage {
