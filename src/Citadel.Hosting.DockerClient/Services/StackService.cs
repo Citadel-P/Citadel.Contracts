@@ -13,13 +13,30 @@ public interface IStackService
     IAsyncEnumerable<StackApplyResult> ApplyStreamAsync(StackApplyCommand applyCommand, CancellationToken cancellationToken = default);
 }
 
-internal class StackService(ICommandExecutor commandExecutor) : IStackService
+internal class StackService : IStackService
 {
     private const string DockerExecutable = "docker";
     private const string ComposeFileName = "compose.yml";
     private const string DockerConfigDirectory = "docker-config";
     private const string SecretsDirectory = "secrets";
     private const string SecretMountsOverridePattern = "citadel.secrets*.yml";
+    private static readonly TimeSpan ComposeStatusSettleDelay = TimeSpan.FromSeconds(4);
+
+    private readonly ICommandExecutor commandExecutor;
+    private readonly Func<TimeSpan, CancellationToken, ValueTask> delayAsync;
+
+    public StackService(ICommandExecutor commandExecutor)
+        : this(commandExecutor, static async (delay, cancellationToken) => await Task.Delay(delay, cancellationToken))
+    {
+    }
+
+    internal StackService(
+        ICommandExecutor commandExecutor,
+        Func<TimeSpan, CancellationToken, ValueTask> delayAsync)
+    {
+        this.commandExecutor = commandExecutor;
+        this.delayAsync = delayAsync;
+    }
 
     public async IAsyncEnumerable<StackApplyResult> ApplyStreamAsync(StackApplyCommand applyCommand, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -558,6 +575,8 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
         Dictionary<string, string> environmentVariables,
         CancellationToken cancellationToken)
     {
+        await delayAsync(ComposeStatusSettleDelay, cancellationToken);
+
         var result = await commandExecutor.ExecuteAsync(
             DockerExecutable,
             BuildComposePsJsonArguments(compose),
@@ -576,6 +595,7 @@ internal class StackService(ICommandExecutor commandExecutor) : IStackService
     {
         var args = BuildComposeBaseArguments(compose);
         args.Add("ps");
+        args.Add("--all");
         args.Add("--format");
         args.Add("json");
 
