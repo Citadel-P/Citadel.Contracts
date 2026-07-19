@@ -9,7 +9,9 @@ public sealed record BuildImageStreamCommand(
     string? RegistryAuth,
     string? RegistryHost,
     TimeSpan Timeout,
-    int MaxLineBytes = 16_384);
+    int MaxLineBytes = 16_384,
+    byte[]? ContextArchive = null,
+    string? DockerfileArchivePath = null);
 
 public sealed record PushImageStreamCommand(
     string ImageReference,

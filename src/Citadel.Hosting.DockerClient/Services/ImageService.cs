@@ -289,13 +289,17 @@ internal class ImageService(
 
         try
         {
-            var context = await BuildContextArchive.CreateAsync(
-                command.ContextDirectory,
-                command.DockerfilePath,
-                archivePath,
-                cancellationToken);
+            var context = command.ContextArchive is { Length: > 0 }
+                ? new DockerBuildContext(command.DockerfileArchivePath ?? command.DockerfilePath)
+                : await BuildContextArchive.CreateAsync(
+                    command.ContextDirectory,
+                    command.DockerfilePath,
+                    archivePath,
+                    cancellationToken);
 
-            await using var archive = System.IO.File.OpenRead(archivePath);
+            await using Stream archive = command.ContextArchive is { Length: > 0 } contextArchive
+                ? new MemoryStream(contextArchive, writable: false)
+                : System.IO.File.OpenRead(archivePath);
             var streamTask = OpenDockerApiStreamAsync(
                 BuildImageBuildPath(command, context.DockerfileEntryName),
                 archive,
@@ -556,9 +560,9 @@ internal class ImageService(
     }
 }
 
-internal sealed record DockerBuildContext(string DockerfileEntryName);
+public sealed record DockerBuildContext(string DockerfileEntryName);
 
-internal static class BuildContextArchive
+public static class BuildContextArchive
 {
     private const string ExternalDockerfileEntryName = ".citadel/Dockerfile";
 
@@ -610,6 +614,26 @@ internal static class BuildContextArchive
         return new DockerBuildContext(dockerfileEntryName);
     }
 
+    public static async Task<(byte[] Archive, DockerBuildContext Context)> CreateBytesAsync(
+        string contextDirectory,
+        string dockerfilePath,
+        CancellationToken cancellationToken)
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), "citadel-build-contexts", $"{Guid.NewGuid():N}.tar");
+        Directory.CreateDirectory(Path.GetDirectoryName(archivePath)!);
+
+        try
+        {
+            var context = await CreateAsync(contextDirectory, dockerfilePath, archivePath, cancellationToken).ConfigureAwait(false);
+            var archive = await System.IO.File.ReadAllBytesAsync(archivePath, cancellationToken).ConfigureAwait(false);
+            return (archive, context);
+        }
+        finally
+        {
+            TryDeleteFile(archivePath);
+        }
+    }
+
     private static string EnsureTrailingSeparator(string path)
         => path.EndsWith(Path.DirectorySeparatorChar) || path.EndsWith(Path.AltDirectorySeparatorChar)
             ? path
@@ -617,6 +641,18 @@ internal static class BuildContextArchive
 
     private static string ToArchivePath(string path)
         => path.Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (System.IO.File.Exists(path))
+                System.IO.File.Delete(path);
+        }
+        catch
+        {
+        }
+    }
 }
 
 internal sealed class DockerIgnoreMatcher

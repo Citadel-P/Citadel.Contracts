@@ -14,6 +14,8 @@ service ImageService {
 	rpc DistributionInspect (DistributionInspectRequest) returns (DistributionInspectResponse);
 
 	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
+	rpc Build (BuildImageRequest) returns (stream ImageBuildResponse);
+	rpc Push (PushImageRequest) returns (stream ImageBuildResponse);
 }
 message DistributionInspectRequest {
 	string imageName = 1;
@@ -79,6 +81,35 @@ message PullImageResponse {
 	google.protobuf.StringValue errorMessage = 6;
 	JSONProgressReply progress = 7;
 	JSONErrorReply error = 8;
+}
+
+message BuildImageRequest {
+	string contextDirectory = 1;
+	string dockerfilePath = 2;
+	repeated string tags = 3;
+	map<string, string> buildArgs = 4;
+	google.protobuf.StringValue target = 5;
+	google.protobuf.StringValue registryAuth = 6;
+	google.protobuf.StringValue registryHost = 7;
+	int32 timeoutSeconds = 8;
+	int32 maxLineBytes = 9;
+	bytes contextArchive = 10;
+	google.protobuf.StringValue dockerfileArchivePath = 11;
+}
+
+message PushImageRequest {
+	string imageReference = 1;
+	google.protobuf.StringValue registryAuth = 2;
+}
+
+message ImageBuildResponse {
+	google.protobuf.StringValue stream = 1;
+	google.protobuf.StringValue status = 2;
+	google.protobuf.StringValue progressMessage = 3;
+	google.protobuf.StringValue id = 4;
+	google.protobuf.StringValue errorMessage = 5;
+	JSONProgressReply progress = 6;
+	JSONErrorReply error = 7;
 }
 
 message JSONProgressReply {
