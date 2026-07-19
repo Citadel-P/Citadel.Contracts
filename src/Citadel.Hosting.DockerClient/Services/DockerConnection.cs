@@ -17,12 +17,15 @@ internal sealed class DockerConnection(IDockerTransport transport) : IDockerConn
         await WriteRequestAsync(stream, request, ct).ConfigureAwait(false);
 
         // Get the stream and any bytes read past the \r\n\r\n
-        var (rawStream, leftover) = await ReadUpgradeResponseWithLeftoverAsync(stream, ct).ConfigureAwait(false);
+        var response = await ReadUpgradeResponseWithLeftoverAsync(stream, ct).ConfigureAwait(false);
 
-        // Wrap if necessary
-        return leftover is { Length: > 0 }
-            ? new PrefixedStream(rawStream, leftover)
-            : rawStream;
+        Stream result = response.Leftover is { Length: > 0 }
+            ? new PrefixedStream(response.Stream, response.Leftover)
+            : response.Stream;
+
+        return response.IsChunked
+            ? new ChunkedReadStream(result)
+            : result;
     }
 
 
@@ -65,7 +68,7 @@ internal sealed class DockerConnection(IDockerTransport transport) : IDockerConn
         await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task<(Stream Stream, byte[]? Leftover)> ReadUpgradeResponseWithLeftoverAsync(Stream stream, CancellationToken ct)
+    private static async Task<DockerResponseStream> ReadUpgradeResponseWithLeftoverAsync(Stream stream, CancellationToken ct)
     {
         byte[] buffer = new byte[1024];
         int totalRead = 0;
@@ -82,10 +85,16 @@ internal sealed class DockerConnection(IDockerTransport transport) : IDockerConn
             {
                 int headerEnd = index + 4;
 
-                // Validate Status
                 var headerText = Encoding.ASCII.GetString(buffer, 0, index);
-                if (!headerText.Contains("101") && !headerText.Contains("200"))
+                var statusLineEnd = headerText.IndexOf("\r\n", StringComparison.Ordinal);
+                var statusLine = statusLineEnd >= 0 ? headerText[..statusLineEnd] : headerText;
+                if (!statusLine.Contains(" 101 ", StringComparison.Ordinal) &&
+                    !statusLine.Contains(" 200 ", StringComparison.Ordinal))
+                {
                     throw new InvalidOperationException($"Docker upgrade failed: {headerText}");
+                }
+
+                var isChunked = headerText.Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
 
                 // Capture leftover
                 int leftoverLength = totalRead - headerEnd;
@@ -96,13 +105,15 @@ internal sealed class DockerConnection(IDockerTransport transport) : IDockerConn
                     Array.Copy(buffer, headerEnd, leftover, 0, leftoverLength);
                 }
 
-                return (stream, leftover);
+                return new DockerResponseStream(stream, leftover, isChunked);
             }
 
             if (totalRead == buffer.Length) Array.Resize(ref buffer, buffer.Length * 2);
         }
     }
 }
+
+internal sealed record DockerResponseStream(Stream Stream, byte[]? Leftover, bool IsChunked);
 
 internal sealed class PrefixedStream : Stream
 {
@@ -187,6 +198,138 @@ internal sealed class PrefixedStream : Stream
     public override async ValueTask DisposeAsync()
     {
         await _innerStream.DisposeAsync().ConfigureAwait(false);
+        await base.DisposeAsync().ConfigureAwait(false);
+    }
+}
+
+internal sealed class ChunkedReadStream(Stream innerStream) : Stream
+{
+    private long chunkRemaining;
+    private bool completed;
+
+    public override bool CanRead => innerStream.CanRead;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (completed || buffer.Length == 0)
+            return 0;
+
+        var written = 0;
+        while (written < buffer.Length && !completed)
+        {
+            if (chunkRemaining == 0)
+            {
+                var line = await ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line is null)
+                    break;
+
+                var separator = line.IndexOf(';');
+                var sizeText = separator >= 0 ? line[..separator] : line;
+                if (!long.TryParse(sizeText.Trim(), System.Globalization.NumberStyles.HexNumber, null, out chunkRemaining))
+                    throw new InvalidOperationException($"Invalid Docker chunk size: {line}");
+
+                if (chunkRemaining == 0)
+                {
+                    await DrainTrailersAsync(cancellationToken).ConfigureAwait(false);
+                    completed = true;
+                    break;
+                }
+            }
+
+            var toRead = (int)Math.Min(buffer.Length - written, chunkRemaining);
+            var read = await innerStream.ReadAsync(buffer.Slice(written, toRead), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                break;
+
+            written += read;
+            chunkRemaining -= read;
+
+            if (chunkRemaining == 0)
+                await ReadExpectedCrlfAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return written;
+    }
+
+    private async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
+    {
+        var bytes = new List<byte>(64);
+        var buffer = new byte[1];
+
+        while (true)
+        {
+            var read = await innerStream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                return bytes.Count == 0 ? null : Encoding.ASCII.GetString(bytes.ToArray());
+
+            if (buffer[0] == (byte)'\n')
+            {
+                if (bytes.Count > 0 && bytes[^1] == (byte)'\r')
+                    bytes.RemoveAt(bytes.Count - 1);
+                return Encoding.ASCII.GetString(bytes.ToArray());
+            }
+
+            bytes.Add(buffer[0]);
+            if (bytes.Count > 8192)
+                throw new InvalidOperationException("Docker chunk header is too large.");
+        }
+    }
+
+    private async Task ReadExpectedCrlfAsync(CancellationToken cancellationToken)
+    {
+        var buffer = new byte[2];
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var current = await innerStream.ReadAsync(buffer.AsMemory(read, buffer.Length - read), cancellationToken).ConfigureAwait(false);
+            if (current == 0)
+                throw new EndOfStreamException("Docker chunk ended before CRLF.");
+            read += current;
+        }
+
+        if (buffer[0] != (byte)'\r' || buffer[1] != (byte)'\n')
+            throw new InvalidOperationException("Docker chunk was not terminated with CRLF.");
+    }
+
+    private async Task DrainTrailersAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var line = await ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            if (line is null || line.Length == 0)
+                return;
+        }
+    }
+
+    public override int Read(byte[] buffer, int offset, int count)
+        => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+    public override void Flush() => throw new NotSupportedException();
+    public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            innerStream.Dispose();
+        base.Dispose(disposing);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await innerStream.DisposeAsync().ConfigureAwait(false);
         await base.DisposeAsync().ConfigureAwait(false);
     }
 }

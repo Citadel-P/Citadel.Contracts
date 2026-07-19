@@ -1,4 +1,4 @@
-﻿using Hosting.Common;
+using Hosting.Common;
 using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.HttpClient;
@@ -7,9 +7,12 @@ using Hosting.DockerClient.Models.Images;
 using Hosting.DockerClient.Serializer;
 using LightResults;
 using Refit;
+using System.Formats.Tar;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Channels;
 
 namespace Hosting.DockerClient.Services;
@@ -25,9 +28,14 @@ public interface IImageService
     Task<Result<DistributionInspect>> DistributionInspectAsync(string name, string? auth, CancellationToken cancellationToken);
 
     IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, CancellationToken cancellationToken);
+    IAsyncEnumerable<JSONMessage> StreamBuildImage(BuildImageStreamCommand command, CancellationToken cancellationToken);
+    IAsyncEnumerable<JSONMessage> StreamPushImage(PushImageStreamCommand command, CancellationToken cancellationToken);
 }
 
-internal class ImageService(IDockerClient dockerClient, IStreamService streamUtilService) : IImageService
+internal class ImageService(
+    IDockerClient dockerClient,
+    IStreamService streamUtilService,
+    IDockerConnection dockerConnection) : IImageService
 {
     public async Task<Result<ImageSummary>> GetAsync(string imageId, CancellationToken cancellationToken)
     {
@@ -214,6 +222,255 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
         }
     }
 
+    public async IAsyncEnumerable<JSONMessage> StreamBuildImage(
+        BuildImageStreamCommand command,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var channel = Channel.CreateBounded<JSONMessage>(new BoundedChannelOptions(100)
+        {
+            SingleReader = true,
+            SingleWriter = true
+        });
+
+        _ = ProduceBuild(channel.Writer, command, cancellationToken);
+
+        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        {
+            yield return item;
+        }
+    }
+
+    public async IAsyncEnumerable<JSONMessage> StreamPushImage(
+        PushImageStreamCommand command,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var channel = Channel.CreateBounded<JSONMessage>(new BoundedChannelOptions(100)
+        {
+            SingleReader = true,
+            SingleWriter = true
+        });
+
+        _ = ProducePush(channel.Writer, command, cancellationToken);
+
+        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        {
+            yield return item;
+        }
+    }
+
+    private async Task<Stream> OpenDockerApiStreamAsync(
+        string pathAndQuery,
+        Stream requestBody,
+        string? contentType,
+        string registryHeaderName,
+        string? registryHeaderValue,
+        CancellationToken cancellationToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"http://localhost{pathAndQuery}"));
+        var content = new StreamContent(requestBody);
+        content.Headers.ContentLength = requestBody.CanSeek ? requestBody.Length : 0;
+        if (!string.IsNullOrWhiteSpace(contentType))
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        request.Content = content;
+
+        if (!string.IsNullOrWhiteSpace(registryHeaderValue))
+            request.Headers.TryAddWithoutValidation(registryHeaderName, registryHeaderValue);
+
+        return await dockerConnection.OpenHijackedStreamAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ProduceBuild(
+        ChannelWriter<JSONMessage> writer,
+        BuildImageStreamCommand command,
+        CancellationToken cancellationToken)
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), "citadel-build-contexts", $"{Guid.NewGuid():N}.tar");
+        Directory.CreateDirectory(Path.GetDirectoryName(archivePath)!);
+
+        try
+        {
+            var context = await BuildContextArchive.CreateAsync(
+                command.ContextDirectory,
+                command.DockerfilePath,
+                archivePath,
+                cancellationToken);
+
+            await using var archive = System.IO.File.OpenRead(archivePath);
+            var streamTask = OpenDockerApiStreamAsync(
+                BuildImageBuildPath(command, context.DockerfileEntryName),
+                archive,
+                contentType: "application/x-tar",
+                registryHeaderName: "X-Registry-Config",
+                registryHeaderValue: BuildRegistryConfigHeader(command.RegistryAuth, command.RegistryHost),
+                cancellationToken);
+
+            await foreach (var message in streamUtilService.MonitorStreamForMessagesAsync(
+                               streamTask,
+                               BuildImageJsonContext.Default.JSONMessage,
+                               cancellationToken))
+            {
+                TruncateMessage(message, command.MaxLineBytes);
+                await writer.WriteAsync(message, cancellationToken).ConfigureAwait(false);
+            }
+
+            writer.TryComplete();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            writer.TryComplete();
+        }
+        catch (Exception ex)
+        {
+            writer.TryWrite(ErrorMessage(ex.Message));
+            writer.TryComplete();
+        }
+        finally
+        {
+            TryDeleteFile(archivePath);
+        }
+    }
+
+    private async Task ProducePush(
+        ChannelWriter<JSONMessage> writer,
+        PushImageStreamCommand command,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!TrySplitImageReference(command.ImageReference, out var name, out var tag))
+            {
+                writer.TryWrite(ErrorMessage($"Image reference '{command.ImageReference}' is invalid."));
+                writer.TryComplete();
+                return;
+            }
+
+            var streamTask = OpenDockerApiStreamAsync(
+                BuildImagePushPath(name, tag),
+                Stream.Null,
+                contentType: null,
+                registryHeaderName: "X-Registry-Auth",
+                registryHeaderValue: command.RegistryAuth,
+                cancellationToken);
+
+            await foreach (var message in streamUtilService.MonitorStreamForMessagesAsync(
+                               streamTask,
+                               BuildImageJsonContext.Default.JSONMessage,
+                               cancellationToken))
+            {
+                TruncateMessage(message, maxLineBytes: 16_384);
+                await writer.WriteAsync(message, cancellationToken).ConfigureAwait(false);
+            }
+
+            writer.TryComplete();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            writer.TryComplete();
+        }
+        catch (Exception ex)
+        {
+            writer.TryWrite(ErrorMessage(ex.Message));
+            writer.TryComplete();
+        }
+    }
+
+    private static string BuildImageBuildPath(BuildImageStreamCommand command, string dockerfileEntryName)
+    {
+        var query = new List<KeyValuePair<string, string>>
+        {
+            new("dockerfile", dockerfileEntryName),
+            new("rm", "true"),
+            new("forcerm", "true"),
+            new("version", "2")
+        };
+
+        foreach (var tag in command.Tags)
+            query.Add(new KeyValuePair<string, string>("t", tag));
+
+        if (!string.IsNullOrWhiteSpace(command.Target))
+            query.Add(new KeyValuePair<string, string>("target", command.Target));
+
+        if (command.BuildArgs.Count > 0)
+        {
+            query.Add(new KeyValuePair<string, string>(
+                "buildargs",
+                JsonSerializer.Serialize(command.BuildArgs, BuildImageJsonContext.Default.IReadOnlyDictionaryStringString)));
+        }
+
+        return "/build?" + string.Join("&", query.Select(static kv =>
+            $"{Uri.EscapeDataString(kv.Key)}={Uri.EscapeDataString(kv.Value)}"));
+    }
+
+    private static string BuildImagePushPath(string imageName, string tag)
+        => $"/images/{Uri.EscapeDataString(imageName)}/push?tag={Uri.EscapeDataString(tag)}";
+
+    private static string? BuildRegistryConfigHeader(string? registryAuth, string? registryHost)
+    {
+        if (string.IsNullOrWhiteSpace(registryAuth) || string.IsNullOrWhiteSpace(registryHost))
+            return null;
+
+        var authConfigJson = Encoding.UTF8.GetString(Convert.FromBase64String(registryAuth));
+        var registryConfigJson = $$"""
+        {
+            "{{registryHost}}": {{authConfigJson}}
+        }
+        """;
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(registryConfigJson));
+    }
+
+    private static bool TrySplitImageReference(string imageReference, out string name, out string tag)
+    {
+        name = string.Empty;
+        tag = "latest";
+
+        var lastSlash = imageReference.LastIndexOf('/');
+        var lastColon = imageReference.LastIndexOf(':');
+        if (lastColon > lastSlash)
+        {
+            name = imageReference[..lastColon];
+            tag = imageReference[(lastColon + 1)..];
+        }
+        else
+        {
+            name = imageReference;
+        }
+
+        return !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(tag);
+    }
+
+    private static void TruncateMessage(JSONMessage message, int maxLineBytes)
+    {
+        message.Stream = Truncate(message.Stream, maxLineBytes);
+        message.Status = Truncate(message.Status, maxLineBytes);
+        message.ProgressMessage = Truncate(message.ProgressMessage, maxLineBytes);
+        message.ErrorMessage = Truncate(message.ErrorMessage, maxLineBytes);
+        if (message.Error is not null)
+            message.Error.Message = Truncate(message.Error.Message, maxLineBytes);
+    }
+
+    private static string Truncate(string? value, int maxLineBytes)
+        => string.IsNullOrEmpty(value) || value.Length <= maxLineBytes ? value ?? string.Empty : value[..maxLineBytes] + "...";
+
+    private static JSONMessage ErrorMessage(string message)
+        => new()
+        {
+            Error = new JSONError { Code = 500, Message = message },
+            ErrorMessage = message,
+            Status = "error"
+        };
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (System.IO.File.Exists(path))
+                System.IO.File.Delete(path);
+        }
+        catch
+        {
+        }
+    }
+
     private async Task Produce(ChannelWriter<JSONMessage> writer, PullImageStreamCommand command, CancellationToken cancellationToken)
     {
         try
@@ -297,4 +554,166 @@ internal class ImageService(IDockerClient dockerClient, IStreamService streamUti
             return Result.Failure<DistributionInspect>(ex.Message);
         }
     }
+}
+
+internal sealed record DockerBuildContext(string DockerfileEntryName);
+
+internal static class BuildContextArchive
+{
+    private const string ExternalDockerfileEntryName = ".citadel/Dockerfile";
+
+    public static async Task<DockerBuildContext> CreateAsync(
+        string contextDirectory,
+        string dockerfilePath,
+        string archivePath,
+        CancellationToken cancellationToken)
+    {
+        var contextRoot = EnsureTrailingSeparator(Path.GetFullPath(contextDirectory));
+        var dockerfileFullPath = Path.GetFullPath(dockerfilePath);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var dockerfileInContext = dockerfileFullPath.StartsWith(contextRoot, comparison);
+        var dockerfileEntryName = dockerfileInContext
+            ? ToArchivePath(Path.GetRelativePath(contextRoot, dockerfileFullPath))
+            : ExternalDockerfileEntryName;
+        var ignore = DockerIgnoreMatcher.Load(contextRoot);
+
+        await using var archive = System.IO.File.Create(archivePath);
+        await using var writer = new TarWriter(archive, TarEntryFormat.Gnu, leaveOpen: false);
+
+        foreach (var directory in Directory.EnumerateDirectories(contextRoot, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var relative = Path.GetRelativePath(contextRoot, directory);
+            var archiveName = ToArchivePath(relative).TrimEnd('/') + "/";
+            if (ignore.IsIgnored(archiveName.TrimEnd('/')))
+                continue;
+
+            await writer.WriteEntryAsync(directory, archiveName, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var file in Directory.EnumerateFiles(contextRoot, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var relative = Path.GetRelativePath(contextRoot, file);
+            var archiveName = ToArchivePath(relative);
+            if (!archiveName.Equals(dockerfileEntryName, StringComparison.Ordinal) && ignore.IsIgnored(archiveName))
+                continue;
+
+            await writer.WriteEntryAsync(file, archiveName, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!dockerfileInContext)
+            await writer.WriteEntryAsync(dockerfileFullPath, ExternalDockerfileEntryName, cancellationToken).ConfigureAwait(false);
+
+        return new DockerBuildContext(dockerfileEntryName);
+    }
+
+    private static string EnsureTrailingSeparator(string path)
+        => path.EndsWith(Path.DirectorySeparatorChar) || path.EndsWith(Path.AltDirectorySeparatorChar)
+            ? path
+            : path + Path.DirectorySeparatorChar;
+
+    private static string ToArchivePath(string path)
+        => path.Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
+}
+
+internal sealed class DockerIgnoreMatcher
+{
+    private static readonly string[] AlwaysIgnoredDirectories = [".git"];
+    private readonly IReadOnlyList<DockerIgnoreRule> rules;
+
+    private DockerIgnoreMatcher(IReadOnlyList<DockerIgnoreRule> rules)
+    {
+        this.rules = rules;
+    }
+
+    public static DockerIgnoreMatcher Load(string contextRoot)
+    {
+        var path = Path.Combine(contextRoot, ".dockerignore");
+        if (!System.IO.File.Exists(path))
+            return new DockerIgnoreMatcher([]);
+
+        var rules = new List<DockerIgnoreRule>();
+        foreach (var rawLine in System.IO.File.ReadLines(path))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+                continue;
+
+            var include = line.StartsWith('!');
+            if (include)
+                line = line[1..].Trim();
+
+            if (line.Length == 0)
+                continue;
+
+            rules.Add(new DockerIgnoreRule(NormalizePattern(line), include));
+        }
+
+        return new DockerIgnoreMatcher(rules);
+    }
+
+    public bool IsIgnored(string relativePath)
+    {
+        var normalized = relativePath.TrimStart('/').Replace('\\', '/');
+        if (AlwaysIgnoredDirectories.Any(dir =>
+                normalized.Equals(dir, StringComparison.Ordinal)
+                || normalized.StartsWith(dir + "/", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        var ignored = false;
+        foreach (var rule in rules)
+        {
+            if (Matches(rule.Pattern, normalized))
+                ignored = !rule.Include;
+        }
+
+        return ignored;
+    }
+
+    private static string NormalizePattern(string pattern)
+        => pattern.Trim()
+            .TrimStart('/')
+            .Replace('\\', '/');
+
+    private static bool Matches(string pattern, string path)
+    {
+        if (pattern.EndsWith('/'))
+        {
+            var dir = pattern.TrimEnd('/');
+            return path.Equals(dir, StringComparison.Ordinal)
+                   || path.StartsWith(dir + "/", StringComparison.Ordinal)
+                   || path.Contains("/" + dir + "/", StringComparison.Ordinal);
+        }
+
+        if (pattern.Contains('*'))
+            return WildcardMatches(pattern, path) || WildcardMatches("**/" + pattern, path);
+
+        return path.Equals(pattern, StringComparison.Ordinal)
+               || path.StartsWith(pattern + "/", StringComparison.Ordinal)
+               || path.EndsWith("/" + pattern, StringComparison.Ordinal);
+    }
+
+    private static bool WildcardMatches(string pattern, string path)
+    {
+        var escaped = System.Text.RegularExpressions.Regex.Escape(pattern)
+            .Replace("\\*\\*", ".*", StringComparison.Ordinal)
+            .Replace("\\*", "[^/]*", StringComparison.Ordinal);
+        return System.Text.RegularExpressions.Regex.IsMatch(path, "^" + escaped + "$");
+    }
+
+    private sealed record DockerIgnoreRule(string Pattern, bool Include);
+}
+
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Default)]
+[JsonSerializable(typeof(JSONMessage))]
+[JsonSerializable(typeof(JSONProgress))]
+[JsonSerializable(typeof(JSONError))]
+[JsonSerializable(typeof(IReadOnlyDictionary<string, string>))]
+internal partial class BuildImageJsonContext : JsonSerializerContext
+{
 }
