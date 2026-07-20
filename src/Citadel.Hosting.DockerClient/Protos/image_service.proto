@@ -95,6 +95,12 @@ message BuildImageRequest {
 	int32 maxLineBytes = 9;
 	bytes contextArchive = 10;
 	google.protobuf.StringValue dockerfileArchivePath = 11;
+	repeated BuildImageSecret buildSecrets = 12;
+}
+
+message BuildImageSecret {
+	string id = 1;
+	string value = 2;
 }
 
 message PushImageRequest {

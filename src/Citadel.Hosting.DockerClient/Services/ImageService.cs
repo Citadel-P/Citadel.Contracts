@@ -300,8 +300,9 @@ internal class ImageService(
             await using Stream archive = command.ContextArchive is { Length: > 0 } contextArchive
                 ? new MemoryStream(contextArchive, writable: false)
                 : System.IO.File.OpenRead(archivePath);
+            await using var buildKitSession = await StartBuildKitSessionAsync(command, cancellationToken).ConfigureAwait(false);
             var streamTask = OpenDockerApiStreamAsync(
-                BuildImageBuildPath(command, context.DockerfileEntryName),
+                BuildImageBuildPath(command, context.DockerfileEntryName, buildKitSession?.Id),
                 archive,
                 contentType: "application/x-tar",
                 registryHeaderName: "X-Registry-Config",
@@ -378,7 +379,33 @@ internal class ImageService(
         }
     }
 
-    private static string BuildImageBuildPath(BuildImageStreamCommand command, string dockerfileEntryName)
+    private async Task<BuildKitSecretSession?> StartBuildKitSessionAsync(
+        BuildImageStreamCommand command,
+        CancellationToken cancellationToken)
+    {
+        if (command.Secrets is not { Count: > 0 })
+            return null;
+
+        foreach (var secret in command.Secrets)
+        {
+            if (Encoding.UTF8.GetByteCount(secret.Value) > BuildKitSecretSession.MaxSecretBytes)
+                throw new InvalidOperationException($"Build secret '{secret.Id}' exceeds the BuildKit secret size limit of {BuildKitSecretSession.MaxSecretBytes} bytes.");
+        }
+
+        var session = new BuildKitSecretSession(dockerConnection, command.Secrets);
+        try
+        {
+            await session.StartAsync(cancellationToken).ConfigureAwait(false);
+            return session;
+        }
+        catch
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static string BuildImageBuildPath(BuildImageStreamCommand command, string dockerfileEntryName, string? sessionId)
     {
         var query = new List<KeyValuePair<string, string>>
         {
@@ -393,6 +420,9 @@ internal class ImageService(
 
         if (!string.IsNullOrWhiteSpace(command.Target))
             query.Add(new KeyValuePair<string, string>("target", command.Target));
+
+        if (!string.IsNullOrWhiteSpace(sessionId))
+            query.Add(new KeyValuePair<string, string>("session", sessionId));
 
         if (command.BuildArgs.Count > 0)
         {
