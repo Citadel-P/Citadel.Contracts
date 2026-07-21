@@ -25,6 +25,7 @@ public enum ResourceType
     BackupPolicy,
     Volume,
     Build,
+    BuildAgentPool,
 }
 
 public enum PermissionLevel

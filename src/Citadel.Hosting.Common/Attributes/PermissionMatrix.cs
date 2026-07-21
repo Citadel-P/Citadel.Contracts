@@ -41,6 +41,8 @@ public static class PermissionMatrix
             (SpecificPermission.Restore, PermissionLevel.Read)),
         [ResourceType.Build] = PermissionCapabilitySet.Create(
             (SpecificPermission.Apply, PermissionLevel.Read)),
+        [ResourceType.BuildAgentPool] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Apply, PermissionLevel.Read)),
         [ResourceType.Volume] = PermissionCapabilitySet.Create(
             (SpecificPermission.Browse, PermissionLevel.Read),
             (SpecificPermission.Download, PermissionLevel.Read)),
