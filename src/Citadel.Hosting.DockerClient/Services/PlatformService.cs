@@ -12,6 +12,7 @@ namespace Hosting.DockerClient.Services;
 public interface IPlatformService
 {
     Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken);
+    Task<Result<string>> GetDockerVersion(CancellationToken cancellationToken);
     Task<Result<PlatformInfoResult>> GetPlatformInfo(CancellationToken cancellationToken);
     Task<Result<PlatformPruneResult>> PruneAsync(DockerPruneResource resource, CancellationToken cancellationToken);
 
@@ -33,6 +34,24 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
         catch
         {
             return new HealthCheckResult(false);
+        }
+    }
+
+    public async Task<Result<string>> GetDockerVersion(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dockerClient.SystemPing(cancellationToken);
+            var version = await dockerClient.SystemVersion(cancellationToken);
+            return version.Version ?? string.Empty;
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<string>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<string>(new InternalServerError(ex.Message));
         }
     }
 
