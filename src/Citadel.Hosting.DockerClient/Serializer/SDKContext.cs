@@ -63,6 +63,10 @@ internal partial class ContainersContext : JsonSerializerContext
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Default)]
 [JsonSerializable(typeof(SystemInfo))]
+[JsonSerializable(typeof(SystemVersion))]
+[JsonSerializable(typeof(Platform2))]
+[JsonSerializable(typeof(Components))]
+[JsonSerializable(typeof(ICollection<Components>))]
 [JsonSerializable(typeof(PluginsInfo))]
 [JsonSerializable(typeof(RegistryServiceConfig))]
 [JsonSerializable(typeof(GenericResources))]

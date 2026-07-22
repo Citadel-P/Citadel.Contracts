@@ -19,3 +19,11 @@ public sealed record BuildImageSecret(string Id, string Value);
 public sealed record PushImageStreamCommand(
     string ImageReference,
     string? RegistryAuth);
+
+public sealed record BuildHostCheckResult(
+    bool Available,
+    string? DockerVersion,
+    string? ApiVersion,
+    string? OperatingSystem,
+    string? Architecture,
+    string? BuildKitVersion);

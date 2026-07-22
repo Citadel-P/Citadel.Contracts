@@ -26,6 +26,7 @@ public interface IImageService
     Task<Result<IEnumerable<HistoryResponseItem>>> HistoryAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<ExposedPortsResult>> GetExposedPortsAsync(string imageId, CancellationToken cancellationToken);
     Task<Result<DistributionInspect>> DistributionInspectAsync(string name, string? auth, CancellationToken cancellationToken);
+    Task<Result<BuildHostCheckResult>> CheckBuildHostAsync(CancellationToken cancellationToken);
 
     IAsyncEnumerable<JSONMessage> StreamPullImage(PullImageStreamCommand command, CancellationToken cancellationToken);
     IAsyncEnumerable<JSONMessage> StreamBuildImage(BuildImageStreamCommand command, CancellationToken cancellationToken);
@@ -117,6 +118,34 @@ internal class ImageService(
         catch (Exception ex)
         {
             return Result.Failure<IEnumerable<ImageSummary>>(new InternalServerError(ex.Message));
+        }
+    }
+
+    public async Task<Result<BuildHostCheckResult>> CheckBuildHostAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dockerClient.SystemPing(cancellationToken);
+            var version = await dockerClient.SystemVersion(cancellationToken);
+            var buildKitVersion = version.Components?
+                .FirstOrDefault(static component => string.Equals(component.Name, "BuildKit", StringComparison.OrdinalIgnoreCase))?
+                .Version;
+
+            return new BuildHostCheckResult(
+                Available: true,
+                DockerVersion: version.Version,
+                ApiVersion: version.ApiVersion,
+                OperatingSystem: version.Os,
+                Architecture: version.Arch,
+                BuildKitVersion: buildKitVersion);
+        }
+        catch (ApiException ex)
+        {
+            return ex.ToError<BuildHostCheckResult>();
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<BuildHostCheckResult>(new InternalServerError(ex.Message));
         }
     }
 

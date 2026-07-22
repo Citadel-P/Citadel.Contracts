@@ -1,5 +1,6 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
+import "google/protobuf/empty.proto";
 import "shared_models.proto";
 
 package citadel.images.v1;
@@ -12,6 +13,7 @@ service ImageService {
 	rpc History (HistoryImageRequest) returns(HistoryImageResponse);
 	rpc GetExposedPorts (GetExposedPortsRequest) returns (GetExposedPortsResponse);
 	rpc DistributionInspect (DistributionInspectRequest) returns (DistributionInspectResponse);
+	rpc CheckBuildHost (google.protobuf.Empty) returns (CheckBuildHostResponse);
 
 	rpc Pull (PullImageRequest) returns (stream PullImageResponse);
 	rpc Build (BuildImageRequest) returns (stream ImageBuildResponse);
@@ -35,6 +37,14 @@ message OCIPlatformResponse {
 	string architecture = 1;
 	string os = 2;
 	string osVersion = 3;
+}
+message CheckBuildHostResponse {
+	bool available = 1;
+	string dockerVersion = 2;
+	string apiVersion = 3;
+	string operatingSystem = 4;
+	string architecture = 5;
+	string buildKitVersion = 6;
 }
 message GetImageRequest {
 	string id = 1;

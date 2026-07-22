@@ -37,6 +37,7 @@ enum EdgeCommandKind {
   IMAGE_PULL_STREAM = 37;
   IMAGE_BUILD_STREAM = 38;
   IMAGE_PUSH_STREAM = 39;
+  IMAGE_CHECK_BUILD_HOST = 40;
   VOLUME_LIST = 50;
   VOLUME_INSPECT = 51;
   VOLUME_CREATE = 52;
@@ -47,6 +48,11 @@ enum EdgeCommandKind {
   NETWORK_DELETE = 63;
   STACK_APPLY_STREAM = 70;
   DEPLOYMENT_APPLY = 80;
+}
+
+enum EdgeAgentResourceType {
+  EDGE_AGENT_RESOURCE_TYPE_PLATFORM = 0;
+  EDGE_AGENT_RESOURCE_TYPE_BUILD_AGENT_POOL = 1;
 }
 
 message AgentEnvelope {
@@ -92,6 +98,8 @@ message AgentHello {
   string agent_version = 5;
   int32 protocol_version = 6;
   string capabilities_json = 7;
+  EdgeAgentResourceType resource_type = 8;
+  string resource_id = 9;
 }
 
 message EnrollmentRequest {
@@ -126,6 +134,8 @@ message SessionAccepted {
   string platform_id = 1;
   string agent_id = 2;
   string session_id = 3;
+  EdgeAgentResourceType resource_type = 4;
+  string resource_id = 5;
 }
 
 message SessionRejected {
@@ -141,6 +151,8 @@ message EdgeCommand {
   int32 timeout_ms = 6;
   string correlation_id = 7;
   bool expects_stream = 8;
+  EdgeAgentResourceType resource_type = 9;
+  string resource_id = 10;
 }
 
 message StreamInput {
