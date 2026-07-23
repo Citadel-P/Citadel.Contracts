@@ -63,6 +63,7 @@ public static class CitadelWebApplicationBuilder
         //// Order of middlewares is important here.
         //app.UseMiddleware<CspNonceMiddleware>();
         //app.UseMiddleware<HtmlIndexInterceptorMiddleware>();
+        app.UseForwardedHeaders();
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -76,7 +77,6 @@ public static class CitadelWebApplicationBuilder
         });
         app.UseMiddleware<UnhandledExceptionMiddleware>();
         options?.Configure?.Invoke(app);
-        app.UseForwardedHeaders();
         app.UseRateLimiter();
         return app;
     }
