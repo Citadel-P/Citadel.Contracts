@@ -45,7 +45,9 @@ internal class StackService : IStackService
 
         var workingDirectory = isSourceBackedApply
             ? Path.GetFullPath(applyCommand.SourceWorkingDirectory!)
-            : Path.Combine(Constants.StacksDir, SanitizeSegment(applyCommand.StackName));
+            : Path.GetFullPath(
+                applyCommand.GeneratedFilesDirectory
+                ?? Path.Combine(Constants.StacksDir, SanitizeSegment(applyCommand.StackName)));
         Directory.CreateDirectory(workingDirectory);
 
         var encodingWithoutBOM = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
