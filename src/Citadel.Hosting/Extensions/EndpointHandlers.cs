@@ -60,7 +60,11 @@ public static class EndpointHandlers
         {
             return statusCode == 400
                 ? TypedResults.Problem(ToValidationProblem(result))
-                : TypedResults.Problem(error?.Message, statusCode: statusCode, extensions: ToProblemExtensions(error));
+                : TypedResults.Problem(
+                    error?.Message,
+                    type: GetProblemType(error),
+                    statusCode: statusCode,
+                    extensions: ToProblemExtensions(error));
         }
         
         return TypedResults.Problem(error?.Message ?? $"Unhandled error type {error?.GetType()}", statusCode: StatusCodes.Status500InternalServerError);
@@ -107,6 +111,13 @@ public static class EndpointHandlers
         if (error is null || error.Metadata.Count == 0)
             return null;
 
-        return error.Metadata.ToDictionary(kvp => kvp.Key, kvp => (object?)kvp.Value);
+        return error.Metadata
+            .Where(static kvp => kvp.Key != "problemType")
+            .ToDictionary(kvp => kvp.Key, kvp => (object?)kvp.Value);
     }
+
+    private static string? GetProblemType(IError? error)
+        => error?.Metadata.TryGetValue("problemType", out var value) == true
+            ? value as string
+            : null;
 }
