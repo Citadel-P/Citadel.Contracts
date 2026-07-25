@@ -32,7 +32,7 @@ public static class Constants
         public static string ContainerInfoGroup(string containerId) => $"container-info:{containerId}";
         public static string ContainerLogGroup(string containerId) => $"container-log:{containerId}";
         public static string StackLogGroup(Guid stackId) => $"stack-log:{stackId}";
-        public static string ActivityGroup(Guid resourceId) => $"activity:{resourceId}";
+        public static string ActivityGroup(string resourceType, Guid resourceId) => $"activity:{resourceType}:{resourceId}";
         public static string AlertEventsGroup => "alert-events";
         public static string AlertEventsUserGroup(Guid userId) => $"alert-events:user:{userId}";
         public static string ContainerExecGroup(string containerId, string sessionId) => $"container-exec:{containerId}:{sessionId}";
