@@ -8,6 +8,9 @@ public record struct PlatformStatResult(
     int ContainerCount,
     int ContainersRunning,
     int ContainersPaused,
-    int ContainersStopped
+    int ContainersStopped,
+    long? DiskUsedBytes = null,
+    long? DiskTotalBytes = null,
+    double? DiskUsage = null
     );
 
