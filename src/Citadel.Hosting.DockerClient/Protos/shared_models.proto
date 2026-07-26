@@ -479,4 +479,7 @@ message PlatformStatMessage {
     int32 containersRunning= 6;
     int32 containersPaused = 7;
     int32 containersStopped = 8;
+    optional int64 diskUsedBytes = 9;
+    optional int64 diskTotalBytes = 10;
+    optional double diskUsage = 11;
 }

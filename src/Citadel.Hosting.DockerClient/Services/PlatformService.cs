@@ -19,7 +19,10 @@ public interface IPlatformService
     IAsyncEnumerable<PlatformStreamResult> StreamPlatformStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
 
-internal class PlatformService(IDockerClient dockerClient, IContainerService containerService) : IPlatformService
+internal class PlatformService(
+    IDockerClient dockerClient,
+    IContainerService containerService,
+    IHostDiskUsageProvider hostDiskUsageProvider) : IPlatformService
 {
     private const string EmptyFiltersJson = "{}";
     private const string UnusedImagesFiltersJson = "{\"dangling\":[\"false\"]}";
@@ -77,6 +80,7 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
             var networks = await networksTsk;
             var volumes = await volumesTsk;
             var agentRuntimeImage = await agentRuntimeImageTsk;
+            var disk = hostDiskUsageProvider.Read(sysInfo.DockerRootDir);
 
             var message = sysInfo.Map() with
             {
@@ -92,11 +96,13 @@ internal class PlatformService(IDockerClient dockerClient, IContainerService con
                     ContainerCount: stats.ContainerCount,
                     ContainersRunning: stats.ContainersRunning,
                     ContainersPaused: stats.ContainersPaused,
-                    ContainersStopped: stats.ContainersStopped
-                    ),
+                    ContainersStopped: stats.ContainersStopped,
+                    DiskUsedBytes: disk?.UsedBytes,
+                    DiskTotalBytes: disk?.TotalBytes,
+                    DiskUsage: disk?.UsagePercent),
                 AgentRuntimeImage = agentRuntimeImage
             };
-            
+
             return message;
         }
         catch (ApiException ex)

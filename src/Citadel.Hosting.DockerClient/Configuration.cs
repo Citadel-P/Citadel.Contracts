@@ -37,6 +37,7 @@ public static class Configuration
             .AddSingleton<IVolumeService, VolumeService>()
             .AddSingleton<INetworkService, NetworkService>()
             .AddSingleton<ICommandExecutor, CommandExecutor>()
+            .AddSingleton<IHostDiskUsageProvider, HostDiskUsageProvider>()
             .AddSingleton<IPlatformService, PlatformService>()
             .AddSingleton<IContainerService, ContainerService>()
             .AddSingleton<IDeploymentService, DeploymentService>()
