@@ -7,6 +7,7 @@ using Hosting.DockerClient.Models.Containers;
 using Hosting.DockerClient.Models.Platforms;
 using Hosting.DockerClient.Serializer;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Hosting.DockerClient.Services;
 
@@ -22,8 +23,10 @@ internal class MonitorEventsService(
     IVolumeService volumeService,
     INetworkService networkService,
     IContainerService containerService,
-    IStreamService streamUtilService) : IMonitorEventsService, IHostedService
+    IStreamService streamUtilService,
+    ILogger<MonitorEventsService> logger) : IMonitorEventsService, IHostedService
 {
+    private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(10);
     private readonly Channel<EventMessage> channel = Channel.CreateBounded<EventMessage>(Helpers.ChannelDefaultOptions());
     private readonly Lock @lock = new();
     private CancellationTokenSource? cts;
@@ -33,26 +36,47 @@ internal class MonitorEventsService(
     {
         try
         {
-            var tsc = dockerClient.SystemEvents(null, null, null, cancellationToken);
-            var events = streamUtilService.MonitorStreamForMessagesAsync<EventMessage>(tsc, MonitorEventsJsonContext.Default.EventMessage, cancellationToken);
-
-            await foreach (var ev in events.WithCancellation(cancellationToken))
+            while (!cancellationToken.IsCancellationRequested)
             {
-                if (!channel.Writer.TryWrite(ev))
+                try
                 {
-                    await channel.Writer.WriteAsync(ev, cancellationToken).ConfigureAwait(false);
-                }
-            }
+                    var stream = dockerClient.SystemEvents(null, null, null, cancellationToken);
+                    var events = streamUtilService.MonitorStreamForMessagesAsync<EventMessage>(
+                        stream,
+                        MonitorEventsJsonContext.Default.EventMessage,
+                        cancellationToken);
 
-            channel.Writer.TryComplete();
+                    await foreach (var ev in events.WithCancellation(cancellationToken))
+                    {
+                        if (!channel.Writer.TryWrite(ev))
+                            await channel.Writer.WriteAsync(ev, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    logger.LogWarning(
+                        "Docker daemon event stream completed; reconnecting in {Delay}.",
+                        ReconnectDelay);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(
+                        ex,
+                        "Docker daemon event stream failed; reconnecting in {Delay}.",
+                        ReconnectDelay);
+                }
+
+                await Task.Delay(ReconnectDelay, cancellationToken).ConfigureAwait(false);
+            }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        finally
         {
             channel.Writer.TryComplete();
-        }
-        catch (Exception ex)
-        {
-            channel.Writer.TryComplete(ex);
         }
     }
 
@@ -299,22 +323,31 @@ internal class MonitorEventsService(
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         Task? taskToAwait = null;
+        CancellationTokenSource? cancellationToDispose = null;
         using (@lock.EnterScope())
         {
             if (cts is not null)
             {
                 try { cts.Cancel(); } catch { }
-                cts.Dispose();
+                cancellationToDispose = cts;
                 cts = null;
             }
             taskToAwait = producerTask;
             producerTask = null;
         }
 
-        if (taskToAwait is not null)
+        try
         {
-            try { await taskToAwait.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            if (taskToAwait is not null)
+            {
+                try { await taskToAwait.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            }
         }
+        finally
+        {
+            cancellationToDispose?.Dispose();
+        }
+
         channel.Writer.TryComplete();
     }
     #endregion
