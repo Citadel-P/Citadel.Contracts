@@ -452,6 +452,8 @@ message PlatformInfoResponse {
     SwarmInfoMessage swarmInfo = 15;
     PlatformStatMessage platformStat = 16;
     string agentRuntimeImage = 17;
+    optional int64 imageUsedBytes = 18;
+    optional int64 volumeUsedBytes = 19;
 }
 
 message SwarmInfoMessage {

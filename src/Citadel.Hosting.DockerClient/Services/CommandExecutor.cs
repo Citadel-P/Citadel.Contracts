@@ -127,46 +127,35 @@ internal sealed class CommandExecutor : ICommandExecutor
         };
 
         process.Start();
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var streamToken = streamCts.Token;
 
-        var channel = Channel.CreateUnbounded<ProcessOutput>(
-            new UnboundedChannelOptions
+        var channel = Channel.CreateBounded<ProcessOutput>(
+            new BoundedChannelOptions(256)
             {
                 SingleReader = true,
-                SingleWriter = false
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.Wait
             });
 
         var stdoutTask = PumpStreamAsync(
             process.StandardOutput,
             isStdErr: false,
             channel.Writer,
-            cancellationToken);
+            streamToken);
 
         var stderrTask = PumpStreamAsync(
             process.StandardError,
             isStdErr: true,
             channel.Writer,
-            cancellationToken);
+            streamToken);
 
-        var completionTask = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.WhenAll(stdoutTask, stderrTask);
-
-                await process.WaitForExitAsync(cancellationToken);
-
-                await channel.Writer.WriteAsync(
-                    new ProcessOutput(
-                        StdOut: null,
-                        StdErr: null,
-                        ExitCode: process.ExitCode),
-                    cancellationToken);
-            }
-            finally
-            {
-                channel.Writer.TryComplete();
-            }
-        }, cancellationToken);
+        var completionTask = CompleteStreamingProcessAsync(
+            process,
+            stdoutTask,
+            stderrTask,
+            channel.Writer,
+            streamToken);
 
         try
         {
@@ -179,7 +168,51 @@ internal sealed class CommandExecutor : ICommandExecutor
         }
         finally
         {
+            await streamCts.CancelAsync();
             TryKill(process);
+            channel.Writer.TryComplete();
+            await ObserveCompletionAsync(completionTask);
+        }
+    }
+
+    private static async Task CompleteStreamingProcessAsync(
+        Process process,
+        Task stdoutTask,
+        Task stderrTask,
+        ChannelWriter<ProcessOutput> writer,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.WhenAll(stdoutTask, stderrTask);
+            await process.WaitForExitAsync(cancellationToken);
+            await writer.WriteAsync(
+                new ProcessOutput(
+                    StdOut: null,
+                    StdErr: null,
+                    ExitCode: process.ExitCode),
+                cancellationToken);
+        }
+        finally
+        {
+            writer.TryComplete();
+        }
+    }
+
+    private static async Task ObserveCompletionAsync(Task completionTask)
+    {
+        try
+        {
+            await completionTask;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ChannelClosedException)
+        {
+        }
+        catch
+        {
         }
     }
 

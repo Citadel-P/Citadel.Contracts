@@ -1,5 +1,4 @@
 ﻿using Microsoft.Extensions.Caching.Memory;
-using System.Collections.Concurrent;
 
 namespace Hosting.DockerClient.Services;
 
@@ -12,8 +11,11 @@ public interface ICacheService
 
 internal class CacheService(IMemoryCache memoryCache) : ICacheService, IDisposable
 {
-    private readonly SemaphoreSlim daemonLock = new(1, 1);
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> locks = new();
+    private const int LockStripeCount = 64;
+    private readonly SemaphoreSlim[] locks = Enumerable
+        .Range(0, LockStripeCount)
+        .Select(static _ => new SemaphoreSlim(1, 1))
+        .ToArray();
 
     public async ValueTask<T?> GetOrCreate<T>(string key, Func<CancellationToken, Task<T?>> factory, TimeSpan ttl,
        CancellationToken cancellationToken = default)
@@ -21,7 +23,7 @@ internal class CacheService(IMemoryCache memoryCache) : ICacheService, IDisposab
         if (memoryCache.TryGetValue<T>(key, out var cached))
             return cached;
 
-        var sem = locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        var sem = locks[(uint)StringComparer.Ordinal.GetHashCode(key) % LockStripeCount];
 
         await sem.WaitAsync(cancellationToken);
         try
@@ -54,18 +56,11 @@ internal class CacheService(IMemoryCache memoryCache) : ICacheService, IDisposab
     public void Remove(string key)
     {
         memoryCache.Remove(key);
-
-        if (locks.TryRemove(key, out var sem))
-            sem.Dispose();
     }
 
     public void Dispose()
     {
-        daemonLock.Dispose();
-
-        foreach (var kvp in locks)
-            kvp.Value.Dispose();
-
-        locks.Clear();
+        foreach (var sem in locks)
+            sem.Dispose();
     }
 }
