@@ -22,7 +22,8 @@ public interface IPlatformService
 internal class PlatformService(
     IDockerClient dockerClient,
     IContainerService containerService,
-    IHostDiskUsageProvider hostDiskUsageProvider) : IPlatformService
+    IHostDiskUsageProvider hostDiskUsageProvider,
+    IDockerStorageUsageProvider dockerStorageUsageProvider) : IPlatformService
 {
     private const string EmptyFiltersJson = "{}";
     private const string UnusedImagesFiltersJson = "{\"dangling\":[\"false\"]}";
@@ -75,11 +76,13 @@ internal class PlatformService(
             var agentRuntimeImageTsk = includeAgentRuntimeImage
                 ? ResolveAgentRuntimeImageAsync(cancellationToken)
                 : Task.FromResult<string?>(null);
+            var storageUsageTask = dockerStorageUsageProvider.GetAsync(cancellationToken);
 
             var stats = await statsTsk;
             var networks = await networksTsk;
             var volumes = await volumesTsk;
             var agentRuntimeImage = await agentRuntimeImageTsk;
+            var storageUsage = await storageUsageTask;
             var disk = hostDiskUsageProvider.Read(sysInfo.DockerRootDir);
 
             var message = sysInfo.Map() with
@@ -100,7 +103,9 @@ internal class PlatformService(
                     DiskUsedBytes: disk?.UsedBytes,
                     DiskTotalBytes: disk?.TotalBytes,
                     DiskUsage: disk?.UsagePercent),
-                AgentRuntimeImage = agentRuntimeImage
+                AgentRuntimeImage = agentRuntimeImage,
+                ImageUsedBytes = storageUsage.ImageUsedBytes,
+                VolumeUsedBytes = storageUsage.VolumeUsedBytes
             };
 
             return message;

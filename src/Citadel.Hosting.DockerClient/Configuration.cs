@@ -38,6 +38,7 @@ public static class Configuration
             .AddSingleton<INetworkService, NetworkService>()
             .AddSingleton<ICommandExecutor, CommandExecutor>()
             .AddSingleton<IHostDiskUsageProvider, HostDiskUsageProvider>()
+            .AddSingleton<IDockerStorageUsageProvider, DockerStorageUsageProvider>()
             .AddSingleton<IPlatformService, PlatformService>()
             .AddSingleton<IContainerService, ContainerService>()
             .AddSingleton<IDeploymentService, DeploymentService>()

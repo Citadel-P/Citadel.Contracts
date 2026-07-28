@@ -52,7 +52,9 @@ internal static class PlatformMappers
             MemoryTotal: platformInfo.MemoryTotal,
             NetworkCount: platformInfo.NetworkCount,
             AgentVersion: platformInfo.AgentVersion,
-            PlatformStatistics: platformInfo.PlatformStatistics
+            PlatformStatistics: platformInfo.PlatformStatistics,
+            ImageUsedBytes: platformInfo.ImageUsedBytes,
+            VolumeUsedBytes: platformInfo.VolumeUsedBytes
         );
     }
 }
