@@ -2,6 +2,7 @@ using Polly;
 using Polly.Timeout;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading.Channels;
 
 namespace Hosting.DockerClient.Services;
@@ -11,11 +12,29 @@ public interface ICommandExecutor
     Task<ProcessExecutionResult> ExecuteAsync(string fileName, IEnumerable<string> arguments,
         IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, CancellationToken cancellationToken = default);
 
+    Task<ProcessBinaryExecutionResult> ExecuteBoundedAsync(
+        string fileName,
+        IEnumerable<string> arguments,
+        int maximumStandardOutputBytes,
+        int maximumStandardErrorBytes,
+        IDictionary<string, string>? environmentVariables = null,
+        string? workingDirectory = null,
+        CancellationToken cancellationToken = default);
+
     IAsyncEnumerable<ProcessOutput> StreamAsync(string fileName, IEnumerable<string> arguments,
         IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, string? dockerConfigDirectory = null, CancellationToken cancellationToken = default);
 }
 
 public sealed record ProcessExecutionResult(int ExitCode, string StandardOutput, string StandardError)
+{
+    public bool IsSuccess => ExitCode == 0;
+}
+
+public sealed record ProcessBinaryExecutionResult(
+    int ExitCode,
+    ReadOnlyMemory<byte> StandardOutput,
+    string StandardError,
+    bool StandardOutputTruncated)
 {
     public bool IsSuccess => ExitCode == 0;
 }
@@ -175,6 +194,53 @@ internal sealed class CommandExecutor : ICommandExecutor
         }
     }
 
+    public async Task<ProcessBinaryExecutionResult> ExecuteBoundedAsync(
+        string fileName,
+        IEnumerable<string> arguments,
+        int maximumStandardOutputBytes,
+        int maximumStandardErrorBytes,
+        IDictionary<string, string>? environmentVariables = null,
+        string? workingDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumStandardOutputBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumStandardErrorBytes);
+
+        var args = arguments as string[] ?? [.. arguments];
+
+        try
+        {
+            return await ExecuteBoundedCoreAsync(
+                fileName,
+                args,
+                maximumStandardOutputBytes,
+                maximumStandardErrorBytes,
+                environmentVariables,
+                workingDirectory,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new ProcessBinaryExecutionResult(
+                -2,
+                ReadOnlyMemory<byte>.Empty,
+                "Process timed out.",
+                StandardOutputTruncated: false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new ProcessBinaryExecutionResult(
+                -1,
+                ReadOnlyMemory<byte>.Empty,
+                ex.ToString(),
+                StandardOutputTruncated: false);
+        }
+    }
+
     private static async Task CompleteStreamingProcessAsync(
         Process process,
         Task stdoutTask,
@@ -296,6 +362,151 @@ internal sealed class CommandExecutor : ICommandExecutor
             await stderrTask);
     }
 
+    private static async Task<ProcessBinaryExecutionResult> ExecuteBoundedCoreAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        int maximumStandardOutputBytes,
+        int maximumStandardErrorBytes,
+        IDictionary<string, string>? environmentVariables,
+        string? workingDirectory,
+        CancellationToken cancellationToken)
+    {
+        var startInfo = CreateStartInfo(fileName, arguments, environmentVariables, workingDirectory);
+
+        using var process = new Process
+        {
+            StartInfo = startInfo
+        };
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            timeoutCts.Token);
+
+        process.Start();
+
+        var stdoutTask = ReadBoundedAsync(
+            process.StandardOutput.BaseStream,
+            maximumStandardOutputBytes,
+            terminateOnLimit: true,
+            () => TryKill(process),
+            linkedCts.Token);
+        var stderrTask = ReadBoundedAsync(
+            process.StandardError.BaseStream,
+            maximumStandardErrorBytes,
+            terminateOnLimit: false,
+            onLimitReached: null,
+            linkedCts.Token);
+
+        try
+        {
+            await process.WaitForExitAsync(linkedCts.Token);
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
+
+            return new ProcessBinaryExecutionResult(
+                process.ExitCode,
+                stdout.Bytes,
+                Encoding.UTF8.GetString(stderr.Bytes),
+                stdout.IsTruncated);
+        }
+        finally
+        {
+            if (!process.HasExited)
+                TryKill(process);
+
+            await ObserveReadAsync(stdoutTask);
+            await ObserveReadAsync(stderrTask);
+        }
+    }
+
+    private static ProcessStartInfo CreateStartInfo(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        IDictionary<string, string>? environmentVariables,
+        string? workingDirectory)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = fileName,
+            WorkingDirectory = workingDirectory ?? string.Empty,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        foreach (var arg in arguments)
+            startInfo.ArgumentList.Add(arg);
+
+        if (environmentVariables is not null)
+        {
+            foreach (var kv in environmentVariables)
+                startInfo.Environment[kv.Key] = kv.Value;
+        }
+
+        return startInfo;
+    }
+
+    private static async Task<BoundedReadResult> ReadBoundedAsync(
+        Stream stream,
+        int maximumBytes,
+        bool terminateOnLimit,
+        Action? onLimitReached,
+        CancellationToken cancellationToken)
+    {
+        const int bufferSize = 16 * 1024;
+        var initialCapacity = Math.Min(maximumBytes, 64 * 1024);
+        using var output = new MemoryStream(initialCapacity);
+        var buffer = new byte[bufferSize];
+        var isTruncated = false;
+
+        while (true)
+        {
+            int bytesRead;
+            try
+            {
+                bytesRead = await stream.ReadAsync(buffer, cancellationToken);
+            }
+            catch (IOException) when (isTruncated)
+            {
+                break;
+            }
+
+            if (bytesRead == 0)
+                break;
+
+            var remaining = maximumBytes - checked((int)output.Length);
+            if (remaining > 0)
+                output.Write(buffer, 0, Math.Min(remaining, bytesRead));
+
+            if (bytesRead <= remaining)
+                continue;
+
+            isTruncated = true;
+            if (terminateOnLimit)
+            {
+                onLimitReached?.Invoke();
+                break;
+            }
+        }
+
+        return new BoundedReadResult(output.ToArray(), isTruncated);
+    }
+
+    private static async Task ObserveReadAsync(Task<BoundedReadResult> task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (IOException)
+        {
+        }
+    }
+
     private static bool IsTransientFailure(ProcessExecutionResult result)
     {
         var err = result.StandardError;
@@ -343,4 +554,6 @@ internal sealed class CommandExecutor : ICommandExecutor
         {
         }
     }
+
+    private sealed record BoundedReadResult(byte[] Bytes, bool IsTruncated);
 }
