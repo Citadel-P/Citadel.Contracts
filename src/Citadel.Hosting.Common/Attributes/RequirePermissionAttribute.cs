@@ -6,6 +6,7 @@ public class RequirePermissionAttribute : Attribute
     public ResourceType ResourceType { get; }
     public PermissionLevel PermissionLevel { get; }
     public SpecificPermission SpecificPermission { get; }
+    public string? ResourceIdProperty { get; set; }
 
     public RequirePermissionAttribute(ResourceType resourceType, PermissionLevel permissionLevel)
         : this(resourceType, permissionLevel, SpecificPermission.None)
