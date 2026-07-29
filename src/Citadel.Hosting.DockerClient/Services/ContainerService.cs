@@ -50,9 +50,9 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                     if (response == null)
                         return ContainerStatResult.Empty;
 
-                    var memoryActive = GetMemoryValue(response, "rss");
-                    var memoryCache = GetMemoryValue(response, "cache");
-                    var memoryLimit = response.MemoryStats.Limit ?? 0UL;
+                    var memoryActive = CalculateMemoryUsageWithoutCache(response);
+                    var memoryCache = CalculateMemoryCache(response);
+                    var memoryLimit = response.MemoryStats?.Limit ?? 0UL;
 
                     var cpuUsage = CalculateCpuUsage(response);
                     var (rxBytes, txBytes) = AggregateNetworkStats(response);
@@ -82,20 +82,81 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
             cancellationToken);
     }
 
-    private static ulong GetMemoryValue(ContainerStatsResponse response, string key) =>
-        response.MemoryStats.Stats?.TryGetValue(key, out var value) == true && value is ulong v ? v : 0UL;
-
-    private static double CalculateCpuUsage(ContainerStatsResponse response)
+    internal static ulong CalculateMemoryUsageWithoutCache(ContainerStatsResponse response)
     {
-        var cpuDelta = (response.CpuStats.CpuUsage.TotalUsage - response.PrecpuStats.CpuUsage.TotalUsage) ?? 0UL;
-        var systemCpuDelta = (response.CpuStats.SystemCpuUsage - response.PrecpuStats.SystemCpuUsage) ?? 0UL;
-        var numberCpus = response.CpuStats.OnlineCpus
-                             ?? response.CpuStats.CpuUsage.PercpuUsage?.Count
-                             ?? 1;
+        var memoryStats = response.MemoryStats;
+        if (memoryStats is null)
+            return 0UL;
+
+        if (memoryStats.Usage is not ulong usage)
+            return memoryStats.Privateworkingset ?? 0UL;
+
+        // Match `docker stats`: cgroup v1 exposes the hierarchical counter,
+        // while cgroup v2 exposes inactive_file directly.
+        if (TryGetMemoryValue(memoryStats, "total_inactive_file", out var inactiveFileV1) &&
+            inactiveFileV1 < usage)
+        {
+            return usage - inactiveFileV1;
+        }
+
+        if (TryGetMemoryValue(memoryStats, "inactive_file", out var inactiveFileV2) &&
+            inactiveFileV2 < usage)
+        {
+            return usage - inactiveFileV2;
+        }
+
+        return usage;
+    }
+
+    internal static ulong CalculateMemoryCache(ContainerStatsResponse response)
+    {
+        var memoryStats = response.MemoryStats;
+        if (memoryStats is null)
+            return 0UL;
+
+        return TryGetMemoryValue(memoryStats, "cache", out var cacheV1)
+            ? cacheV1
+            : TryGetMemoryValue(memoryStats, "file", out var cacheV2)
+                ? cacheV2
+                : 0UL;
+    }
+
+    private static bool TryGetMemoryValue(ContainerMemoryStats memoryStats, string key, out ulong value)
+    {
+        if (memoryStats.Stats?.TryGetValue(key, out var rawValue) == true && rawValue is ulong parsedValue)
+        {
+            value = parsedValue;
+            return true;
+        }
+
+        value = 0UL;
+        return false;
+    }
+
+    internal static double CalculateCpuUsage(ContainerStatsResponse response)
+    {
+        var cpuStats = response.CpuStats;
+        var previousCpuStats = response.PrecpuStats;
+        if (cpuStats?.CpuUsage is null || previousCpuStats?.CpuUsage is null)
+            return 0.0;
+
+        var currentCpuUsage = cpuStats.CpuUsage.TotalUsage ?? 0UL;
+        var previousCpuUsage = previousCpuStats.CpuUsage.TotalUsage ?? 0UL;
+        var currentSystemCpuUsage = cpuStats.SystemCpuUsage ?? 0UL;
+        var previousSystemCpuUsage = previousCpuStats.SystemCpuUsage ?? 0UL;
+
+        if (currentCpuUsage <= previousCpuUsage || currentSystemCpuUsage <= previousSystemCpuUsage)
+            return 0.0;
+
+        var cpuDelta = currentCpuUsage - previousCpuUsage;
+        var systemCpuDelta = currentSystemCpuUsage - previousSystemCpuUsage;
+        var numberCpus = cpuStats.OnlineCpus.GetValueOrDefault();
+        if (numberCpus <= 0)
+            numberCpus = cpuStats.CpuUsage.PercpuUsage?.Count ?? 1;
+        if (numberCpus <= 0)
+            numberCpus = 1;
         
-        return systemCpuDelta > 0
-            ? Math.Round(((double)cpuDelta / systemCpuDelta) * numberCpus * 100.0, 2)
-            : 0.0;   
+        return Math.Round(((double)cpuDelta / systemCpuDelta) * numberCpus * 100.0, 2);
     }
 
     private static (long RxBytes, long TxBytes) AggregateNetworkStats(ContainerStatsResponse response)
@@ -155,8 +216,7 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
         var result = new ConcurrentDictionary<string, ContainerResult>(concurrencyLevel: 4, capacity: containerList.Count);
 
-        // This list will hold only the tasks for fetching stats, not the container objects.
-        var statsTasks = new List<Task>(containerList.Count);
+        var runningContainerIds = new List<string>(containerList.Count);
 
         foreach (var summary in containerList)
         {
@@ -165,12 +225,19 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
 
             if (containerResult.State == ContainerSummaryState.Running)
             {
-                statsTasks.Add(FetchAndApplyStatsAsync(containerResult.Id, result, cancellationToken));
+                runningContainerIds.Add(containerResult.Id);
             }
         }
 
-        // Await all the stat-fetching tasks to complete.
-        await Task.WhenAll(statsTasks).ConfigureAwait(false);
+        await Parallel.ForEachAsync(
+            runningContainerIds,
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = 4,
+                CancellationToken = cancellationToken
+            },
+            async (containerId, token) =>
+                await FetchAndApplyStatsAsync(containerId, result, token).ConfigureAwait(false));
 
         return result;
     }

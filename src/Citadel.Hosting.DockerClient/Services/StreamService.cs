@@ -61,11 +61,18 @@ internal class StreamService : IStreamService
                     if (item != null) yield return item;
                 }
 
+                if (result.IsCompleted)
+                {
+                    if (!IsAsciiWhitespace(buffer))
+                        throw new InvalidDataException("Docker returned an incomplete JSON message.");
+
+                    reader.AdvanceTo(buffer.End);
+                    break;
+                }
+
                 // Advance to where we stopped parsing. 
                 // We tell the pipe we 'examined' to the end so it waits for new data.
                 reader.AdvanceTo(buffer.Start, buffer.End);
-
-                if (result.IsCompleted) break;
             }
         }
         finally { await reader.CompleteAsync(); }
@@ -75,26 +82,36 @@ internal class StreamService : IStreamService
     {
         if (buffer.IsEmpty) { result = null; return false; }
 
-        var jsonReader = new Utf8JsonReader(buffer, isFinalBlock: false, state: default);
+        var probe = new Utf8JsonReader(buffer, isFinalBlock: false, state: default);
         try
         {
-            // Check if we have a full object without waiting for a newline
-            if (!jsonReader.Read() || jsonReader.TokenType != JsonTokenType.StartObject)
+            if (!probe.Read())
             {
-                // Not a valid start, skip garbage if necessary
-                if (jsonReader.TokenType != JsonTokenType.None) buffer = buffer.Slice(jsonReader.Position);
-                result = null; return false;
+                result = null;
+                return false;
             }
 
-            // If Deserialize succeeds, it means the object was complete in the buffer
-            result = JsonSerializer.Deserialize(ref jsonReader, jsonTypeInfo);
-            buffer = buffer.Slice(jsonReader.Position);
+            if (probe.TokenType != JsonTokenType.StartObject)
+                throw new InvalidDataException("Docker returned a malformed JSON message.");
+
+            if (!probe.TrySkip())
+            {
+                result = null;
+                return false;
+            }
+
+            var objectEnd = probe.Position;
+            var objectReader = new Utf8JsonReader(
+                buffer.Slice(0, objectEnd),
+                isFinalBlock: true,
+                state: default);
+            result = JsonSerializer.Deserialize(ref objectReader, jsonTypeInfo);
+            buffer = buffer.Slice(objectEnd);
             return true;
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            // Object is incomplete, return false to wait for more data
-            result = null; return false;
+            throw new InvalidDataException("Docker returned a malformed JSON message.", ex);
         }
     }
     
@@ -151,8 +168,16 @@ internal class StreamService : IStreamService
                 yield return CleanAndCapture(line);
             }
 
+            if (result.IsCompleted)
+            {
+                if (!buffer.IsEmpty)
+                    yield return CleanAndCapture(buffer);
+
+                reader.AdvanceTo(buffer.End);
+                break;
+            }
+
             reader.AdvanceTo(buffer.Start, buffer.End);
-            if (result.IsCompleted) break;
         }
     }
 
@@ -179,10 +204,10 @@ internal class StreamService : IStreamService
         var span = array.AsSpan();
 
         int start = 0;
-        while (start < span.Length && char.IsWhiteSpace((char)span[start])) start++;
+        while (start < span.Length && IsAsciiWhitespace(span[start])) start++;
 
         int end = span.Length - 1;
-        while (end >= start && char.IsWhiteSpace((char)span[end])) end--;
+        while (end >= start && IsAsciiWhitespace(span[end])) end--;
 
         int length = end - start + 1;
 
@@ -217,11 +242,29 @@ internal class StreamService : IStreamService
     private static int TrimLineInPlace(Span<byte> span)
     {
         int s = 0;
-        while (s < span.Length && char.IsWhiteSpace((char)span[s])) s++;
+        while (s < span.Length && IsAsciiWhitespace(span[s])) s++;
         int e = span.Length - 1;
-        while (e >= s && char.IsWhiteSpace((char)span[e])) e--;
+        while (e >= s && IsAsciiWhitespace(span[e])) e--;
         int l = e - s + 1;
         if (l > 0 && s > 0) span.Slice(s, l).CopyTo(span);
         return Math.Max(0, l);
+    }
+
+    private static bool IsAsciiWhitespace(byte value)
+        => value is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'
+            or (byte)'\f' or (byte)'\v';
+
+    private static bool IsAsciiWhitespace(ReadOnlySequence<byte> sequence)
+    {
+        foreach (var segment in sequence)
+        {
+            foreach (var value in segment.Span)
+            {
+                if (!IsAsciiWhitespace(value))
+                    return false;
+            }
+        }
+
+        return true;
     }
 }
