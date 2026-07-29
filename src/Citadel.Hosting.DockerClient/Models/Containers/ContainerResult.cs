@@ -11,7 +11,9 @@ public sealed record ContainerResult (
     IDictionary<string, IReadOnlyList<PortBinding>>? Ports = null,
     ContainerSummaryState? State = null,
     ContainerStatResult? ContainerStat = null,
-    Guid? StackId = null);
+    Guid? StackId = null,
+    bool IsSystem = false,
+    string? SystemRole = null);
 
 public record struct ContainerStatResult (
     double MemoryLimit,

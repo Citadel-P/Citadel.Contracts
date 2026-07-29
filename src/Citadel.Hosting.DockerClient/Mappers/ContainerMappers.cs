@@ -5,12 +5,15 @@ namespace Hosting.DockerClient.Mappers;
 internal static class ContainerMappers
 {
     private const string CitadelStackIdLabel = "com.citadel.stack-id";
+    private const string CitadelSystemLabel = "com.citadel.system";
+    private const string CitadelSystemRoleLabel = "com.citadel.system-role";
 
     public static IEnumerable<ContainerResult> Map(this ICollection<ContainerSummary> containers)
     => containers.Select(Map);
 
     public static ContainerResult Map(this ContainerSummary container)
     {
+        var isSystem = IsSystemContainer(container.Labels);
         return new ContainerResult
         (
             Id: container.Id,
@@ -22,9 +25,21 @@ internal static class ContainerMappers
             ImageID: container.ImageID,
             Name: container.Names?.ElementAt(0) ?? "N/A",
             Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null,
-            StackId: GetStackId(container.Labels)
+            StackId: GetStackId(container.Labels),
+            IsSystem: isSystem,
+            SystemRole: isSystem ? GetSystemRole(container.Labels) : null
         );
     }
+
+    private static bool IsSystemContainer(IDictionary<string, string>? labels)
+        => labels is not null
+           && labels.TryGetValue(CitadelSystemLabel, out var value)
+           && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+
+    private static string? GetSystemRole(IDictionary<string, string>? labels)
+        => labels is not null && labels.TryGetValue(CitadelSystemRoleLabel, out var role)
+            ? role
+            : null;
 
     private static Guid? GetStackId(IDictionary<string, string>? labels)
     {
