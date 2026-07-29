@@ -19,6 +19,8 @@ message ContainerMessage {
     ContainerStatMessage containerStatMessage = 12;
     google.protobuf.StringValue stack = 13;
     string stackId = 14;
+    bool isSystem = 15;
+    google.protobuf.StringValue systemRole = 16;
 }
 
 message HostPortBindingList {
