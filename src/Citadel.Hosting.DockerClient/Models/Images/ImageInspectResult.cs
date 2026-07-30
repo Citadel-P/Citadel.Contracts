@@ -13,7 +13,11 @@ public sealed record ImageInspectResult(
     ICollection<string> Volumes,
     ICollection<string> ExposedPorts,
     ICollection<HistoryResponseItem> Layers,
-    IDictionary<string, string> Labels);
+    IDictionary<string, string> Labels,
+    string? User = null,
+    string? WorkingDir = null,
+    ICollection<string>? EntryPoint = null,
+    string? StopSignal = null);
 
 public sealed record ContainerImage(
     string Id, 
