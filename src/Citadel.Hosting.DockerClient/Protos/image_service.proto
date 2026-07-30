@@ -172,6 +172,10 @@ message InspectImageResponse {
 	string id = 11;
 	google.protobuf.StringValue os = 12;
 	google.protobuf.StringValue architecture = 13;
+	google.protobuf.StringValue user = 14;
+	google.protobuf.StringValue workingDir = 15;
+	repeated string entryPoint = 16;
+	google.protobuf.StringValue stopSignal = 17;
 }
 
 message ContainerImageResult {

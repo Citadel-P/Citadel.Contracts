@@ -41,6 +41,7 @@ enum StopSignal {
   SIGTERM = 0;
   SIGKILL = 1;
   SIGINT = 2;
+  SIGQUIT = 3;
 }
 
 enum ContainerRestartPolicy {

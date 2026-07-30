@@ -221,7 +221,11 @@ internal class ImageService(
                 Volumes: inspect.Config?.Volumes?.Keys.ToList() ?? [],
                 ExposedPorts: inspect.Config?.ExposedPorts?.Keys.ToList() ?? [],
                 Layers: history ?? [],
-                Labels: inspect.Config?.Labels ?? new Dictionary<string, string>()
+                Labels: inspect.Config?.Labels ?? new Dictionary<string, string>(),
+                User: inspect.Config?.User,
+                WorkingDir: inspect.Config?.WorkingDir,
+                EntryPoint: inspect.Config?.Entrypoint,
+                StopSignal: inspect.Config?.StopSignal
                 );
         }
         catch (ApiException ex)

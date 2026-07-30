@@ -140,6 +140,8 @@ message ContainerConfig {
     google.protobuf.StringValue macAddress = 19;
     repeated string onBuild = 20;
     map<string, string> labels = 21;
+    google.protobuf.StringValue stopSignal = 22;
+    google.protobuf.Int32Value stopTimeout = 23;
 }
 message MountPoint {
     google.protobuf.StringValue type = 1;
