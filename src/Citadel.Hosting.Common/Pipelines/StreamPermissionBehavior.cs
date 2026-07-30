@@ -1,4 +1,5 @@
 ﻿using Hosting.Common.Abstraction;
+using Hosting.Common.ErrorTypes;
 using Hosting.Common.Pipelines.Interfaces;
 using Mediator;
 using Microsoft.AspNetCore.Http;
@@ -8,7 +9,8 @@ namespace Hosting.Common.Pipelines;
 
 public sealed class StreamPermissionBehavior<TMessage, TResponse>(
     IUserContextAccessor userContextAccessor,
-    IPermissionService permissionService)
+    IPermissionService permissionService,
+    IHttpContextAccessor httpContextAccessor)
     : IStreamPipelineBehavior<TMessage, TResponse>
     where TMessage : notnull, IStreamMessage
 {
@@ -23,7 +25,7 @@ public sealed class StreamPermissionBehavior<TMessage, TResponse>(
             return Fail(StatusCodes.Status401Unauthorized);
 
         if (user.IsAuthenticated != true)
-            return next(message, cancellationToken);
+            return Fail(StatusCodes.Status401Unauthorized);
 
         if (user.IsAdmin)
             return next(message, cancellationToken);
@@ -41,11 +43,9 @@ public sealed class StreamPermissionBehavior<TMessage, TResponse>(
 
         if (result.IsFailure(out var error))
         {
-            //contextAccessor.HttpContext!.Response.StatusCode =
-            //    error is UnauthorizedError 
-            //    ? StatusCodes.Status401Unauthorized 
-            //    : StatusCodes.Status403Forbidden;
-
+            SetResponseStatus(error is UnauthorizedError
+                ? StatusCodes.Status401Unauthorized
+                : StatusCodes.Status403Forbidden);
             yield break;
         }
 
@@ -53,8 +53,17 @@ public sealed class StreamPermissionBehavior<TMessage, TResponse>(
             yield return item;
     }
 
-    private static async IAsyncEnumerable<TResponse> Fail(int statusCode)
+    private async IAsyncEnumerable<TResponse> Fail(int statusCode)
     {
+        SetResponseStatus(statusCode);
+        await Task.CompletedTask;
         yield break;
+    }
+
+    private void SetResponseStatus(int statusCode)
+    {
+        var response = httpContextAccessor.HttpContext?.Response;
+        if (response is not null && !response.HasStarted)
+            response.StatusCode = statusCode;
     }
 }

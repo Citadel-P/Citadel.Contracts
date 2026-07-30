@@ -19,6 +19,20 @@ public sealed class PermissionBehavior<TMessage, TResponse>(
             return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), new UnauthorizedError("Missing user context"));
         }
 
+        if (message is IAdministratorRequest && user.IsAuthenticated != true)
+        {
+            return (TResponse)errorFactoryProvider.CreateErrorResult(
+                typeof(TMessage),
+                new UnauthorizedError("Authentication is required."));
+        }
+
+        if (message is IAdministratorRequest && !user.IsAdmin)
+        {
+            return (TResponse)errorFactoryProvider.CreateErrorResult(
+                typeof(TMessage),
+                new ForbiddenError("This operation requires an administrator."));
+        }
+
         if (user.IsAuthenticated != true)
         {
             return await next(message, cancellationToken);
