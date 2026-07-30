@@ -2,7 +2,6 @@
 using Hosting.Middlewares;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http.Json;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
@@ -46,14 +45,6 @@ public static class CitadelWebApplicationBuilder
             .AddHttpContextAccessor()
             .AddProblemDetails();
 
-        builder.Services.Configure<ForwardedHeadersOptions>(options =>
-        {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
-        });
-
         options?.WithServices?.Invoke(builder);
         return builder;
     }
@@ -63,7 +54,6 @@ public static class CitadelWebApplicationBuilder
         //// Order of middlewares is important here.
         //app.UseMiddleware<CspNonceMiddleware>();
         //app.UseMiddleware<HtmlIndexInterceptorMiddleware>();
-        app.UseForwardedHeaders();
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {

@@ -100,6 +100,7 @@ message AgentHello {
   string capabilities_json = 7;
   EdgeAgentResourceType resource_type = 8;
   string resource_id = 9;
+  string daemon_id = 10;
 }
 
 message EnrollmentRequest {
@@ -109,6 +110,7 @@ message EnrollmentRequest {
   string agent_version = 4;
   int32 protocol_version = 5;
   string capabilities_json = 6;
+  string daemon_id = 7;
 }
 
 message AuthChallenge {
