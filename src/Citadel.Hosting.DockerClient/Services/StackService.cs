@@ -586,7 +586,9 @@ internal class StackService : IStackService
             workingDirectory,
             cancellationToken);
 
-        if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.StandardOutput))
+        if (!result.IsSuccess
+            || result.StandardOutputTruncated
+            || string.IsNullOrWhiteSpace(result.StandardOutput))
             return ComposeStatusInspection.Unknown;
 
         var containers = ParseComposePsJson(result.StandardOutput);

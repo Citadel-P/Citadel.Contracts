@@ -4620,8 +4620,6 @@ namespace Hosting.DockerClient
         /// </summary>
 
         [JsonPropertyName("ConsoleSize")]
-        [System.ComponentModel.DataAnnotations.MinLength(2)]
-        [System.ComponentModel.DataAnnotations.MaxLength(2)]
         public ICollection<int> ConsoleSize { get; set; }
 
         /// <summary>
@@ -11045,8 +11043,6 @@ namespace Hosting.DockerClient
         /// </summary>
 
         [JsonPropertyName("ConsoleSize")]
-        [System.ComponentModel.DataAnnotations.MinLength(2)]
-        [System.ComponentModel.DataAnnotations.MaxLength(2)]
         public ICollection<int> ConsoleSize { get; set; }
 
         /// <summary>
@@ -11130,8 +11126,6 @@ namespace Hosting.DockerClient
         /// </summary>
 
         [JsonPropertyName("ConsoleSize")]
-        [System.ComponentModel.DataAnnotations.MinLength(2)]
-        [System.ComponentModel.DataAnnotations.MaxLength(2)]
         public ICollection<int> ConsoleSize { get; set; }
 
     }

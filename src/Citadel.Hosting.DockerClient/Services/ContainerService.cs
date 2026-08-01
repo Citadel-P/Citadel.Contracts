@@ -323,7 +323,9 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
                 }
                 catch (ApiException ex)
                 {
-                    results.Add(new OperationResult(id, false, GetDockerErrorMessage(ex)));
+                    results.Add(IsAlreadyInDesiredState(action, ex.StatusCode)
+                        ? new OperationResult(id, true, null)
+                        : new OperationResult(id, false, GetDockerErrorMessage(ex)));
                 }
                 catch (Exception)
                 {
@@ -338,6 +340,10 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         => exception.ToError().IsFailure(out var error)
             ? error.Message
             : exception.Message;
+
+    internal static bool IsAlreadyInDesiredState(ContainerAction action, System.Net.HttpStatusCode statusCode)
+        => statusCode == System.Net.HttpStatusCode.NotModified &&
+           action is ContainerAction.START or ContainerAction.STOP;
 
     private record OperationResult(string Id, bool IsSuccess, string? Error);
 

@@ -21,6 +21,7 @@ message ContainerMessage {
     string stackId = 14;
     bool isSystem = 15;
     google.protobuf.StringValue systemRole = 16;
+    bool hasCitadelOwnershipLabels = 17;
 }
 
 message HostPortBindingList {

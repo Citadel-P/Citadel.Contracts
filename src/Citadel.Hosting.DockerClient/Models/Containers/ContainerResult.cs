@@ -13,7 +13,8 @@ public sealed record ContainerResult (
     ContainerStatResult? ContainerStat = null,
     Guid? StackId = null,
     bool IsSystem = false,
-    string? SystemRole = null);
+    string? SystemRole = null,
+    bool HasCitadelOwnershipLabels = false);
 
 public record struct ContainerStatResult (
     double MemoryLimit,

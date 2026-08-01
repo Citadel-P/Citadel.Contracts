@@ -340,7 +340,14 @@ internal class MonitorEventsService(
         {
             if (taskToAwait is not null)
             {
-                try { await taskToAwait.ConfigureAwait(false); } catch (OperationCanceledException) { }
+                try
+                {
+                    await taskToAwait.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    _ = ObserveCompletionAsync(taskToAwait);
+                }
             }
         }
         finally
@@ -349,6 +356,17 @@ internal class MonitorEventsService(
         }
 
         channel.Writer.TryComplete();
+    }
+
+    private static async Task ObserveCompletionAsync(Task task)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch
+        {
+        }
     }
     #endregion
 }

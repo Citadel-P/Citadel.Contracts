@@ -38,7 +38,6 @@ public static class CitadelWebApplicationBuilder
             {
                 options?.WithJsonOptions?.Invoke(cfg);
                 cfg.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-                cfg.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
                 cfg.SerializerOptions.Converters.Add(new DatetimeOffsetConverter());
                 cfg.SerializerOptions.Converters.Add(new DatetimeConverter());
             })

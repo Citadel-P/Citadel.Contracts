@@ -39,6 +39,21 @@ public class ContainerSystemLabelTests
         Assert.Null(result.SystemRole);
     }
 
+    [Theory]
+    [InlineData("com.citadel.managed", true)]
+    [InlineData("COM.CITADEL.STACK-ID", true)]
+    [InlineData("x-citadel.release-id", true)]
+    [InlineData("com.docker.compose.project", false)]
+    public void Map_ReportsReservedCitadelLabels(string label, bool expected)
+    {
+        var result = CreateSummary(new Dictionary<string, string>
+        {
+            [label] = "value"
+        }).Map();
+
+        Assert.Equal(expected, result.HasCitadelOwnershipLabels);
+    }
+
     private static ContainerSummary CreateSummary(IDictionary<string, string> labels)
         => new()
         {

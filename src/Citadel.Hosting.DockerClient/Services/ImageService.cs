@@ -153,17 +153,20 @@ internal class ImageService(
     {
         try
         {
-            // Create tasks for each image deletion
-            var deleteTasks = command.Ids.Select(async id =>
+            // Docker exposes image deletion as one request per image. Run the batch in
+            // order so a large prune cannot create unbounded concurrent daemon calls.
+            var replies = new List<DeleteImageItemResult>();
+            foreach (var id in command.Ids)
             {
                 var reply = await dockerClient.ImageDelete(id, command.Force, command.NoPrune, cancellationToken);
-                return reply.Map();
-            });
+                replies.AddRange(reply.Map().Items);
+            }
 
-            // Wait for all tasks to complete
-            var replies = await Task.WhenAll(deleteTasks);
-
-            return new DeleteImageResult(replies.SelectMany(s => s.Items));
+            return new DeleteImageResult(replies);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (ApiException ex)
         {
@@ -247,11 +250,17 @@ internal class ImageService(
             SingleWriter = true
         });
 
-        _ = Produce(channel.Writer, command, cancellationToken);
-
-        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        using var producerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var producer = Produce(channel.Writer, command, producerCancellation.Token);
+        try
         {
-            yield return item;
+            await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+                yield return item;
+        }
+        finally
+        {
+            await producerCancellation.CancelAsync().ConfigureAwait(false);
+            await producer.ConfigureAwait(false);
         }
     }
 
@@ -265,11 +274,17 @@ internal class ImageService(
             SingleWriter = true
         });
 
-        _ = ProduceBuild(channel.Writer, command, cancellationToken);
-
-        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        using var producerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var producer = ProduceBuild(channel.Writer, command, producerCancellation.Token);
+        try
         {
-            yield return item;
+            await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+                yield return item;
+        }
+        finally
+        {
+            await producerCancellation.CancelAsync().ConfigureAwait(false);
+            await producer.ConfigureAwait(false);
         }
     }
 
@@ -283,11 +298,17 @@ internal class ImageService(
             SingleWriter = true
         });
 
-        _ = ProducePush(channel.Writer, command, cancellationToken);
-
-        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        using var producerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var producer = ProducePush(channel.Writer, command, producerCancellation.Token);
+        try
         {
-            yield return item;
+            await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+                yield return item;
+        }
+        finally
+        {
+            await producerCancellation.CancelAsync().ConfigureAwait(false);
+            await producer.ConfigureAwait(false);
         }
     }
 
@@ -633,7 +654,8 @@ public static class BuildContextArchive
         string contextDirectory,
         string dockerfilePath,
         string archivePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long? maximumArchiveBytes = null)
     {
         var contextRoot = EnsureTrailingSeparator(Path.GetFullPath(contextDirectory));
         var dockerfileFullPath = Path.GetFullPath(dockerfilePath);
@@ -645,34 +667,63 @@ public static class BuildContextArchive
         var ignore = DockerIgnoreMatcher.Load(contextRoot);
 
         await using var archive = System.IO.File.Create(archivePath);
-        await using var writer = new TarWriter(archive, TarEntryFormat.Gnu, leaveOpen: false);
+        await using var limitedArchive = maximumArchiveBytes.HasValue
+            ? new LimitedWriteStream(archive, maximumArchiveBytes.Value)
+            : null;
+        await using var writer = new TarWriter(
+            (Stream?)limitedArchive ?? archive,
+            TarEntryFormat.Gnu,
+            leaveOpen: true);
 
-        foreach (var directory in Directory.EnumerateDirectories(contextRoot, "*", SearchOption.AllDirectories))
+        var directories = new Stack<string>();
+        directories.Push(contextRoot);
+        while (directories.TryPop(out var directory))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var entryPath in Directory.EnumerateFileSystemEntries(directory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
 
-            var relative = Path.GetRelativePath(contextRoot, directory);
-            var archiveName = ToArchivePath(relative).TrimEnd('/') + "/";
-            if (ignore.IsIgnored(archiveName.TrimEnd('/')))
-                continue;
+                var attributes = System.IO.File.GetAttributes(entryPath);
+                var isDirectory = (attributes & FileAttributes.Directory) != 0;
+                var isLink = (attributes & FileAttributes.ReparsePoint) != 0;
+                var archiveName = ToArchivePath(Path.GetRelativePath(contextRoot, entryPath));
 
-            await writer.WriteEntryAsync(directory, archiveName, cancellationToken).ConfigureAwait(false);
-        }
+                if (isDirectory)
+                {
+                    if (!ignore.IsIgnored(archiveName))
+                    {
+                        await writer.WriteEntryAsync(
+                                entryPath,
+                                archiveName.TrimEnd('/') + "/",
+                                cancellationToken)
+                            .ConfigureAwait(false);
+                    }
 
-        foreach (var file in Directory.EnumerateFiles(contextRoot, "*", SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+                    if (!isLink && ignore.ShouldTraverseDirectory(archiveName))
+                        directories.Push(entryPath);
 
-            var relative = Path.GetRelativePath(contextRoot, file);
-            var archiveName = ToArchivePath(relative);
-            if (!archiveName.Equals(dockerfileEntryName, StringComparison.Ordinal) && ignore.IsIgnored(archiveName))
-                continue;
+                    continue;
+                }
 
-            await writer.WriteEntryAsync(file, archiveName, cancellationToken).ConfigureAwait(false);
+                if (!archiveName.Equals(dockerfileEntryName, StringComparison.Ordinal) &&
+                    !archiveName.Equals(".dockerignore", StringComparison.Ordinal) &&
+                    ignore.IsIgnored(archiveName))
+                {
+                    continue;
+                }
+
+                await WriteFileEntryAsync(writer, entryPath, archiveName, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
 
         if (!dockerfileInContext)
-            await writer.WriteEntryAsync(dockerfileFullPath, ExternalDockerfileEntryName, cancellationToken).ConfigureAwait(false);
+            await WriteFileEntryAsync(
+                    writer,
+                    dockerfileFullPath,
+                    ExternalDockerfileEntryName,
+                    cancellationToken)
+                .ConfigureAwait(false);
 
         return new DockerBuildContext(dockerfileEntryName);
     }
@@ -680,6 +731,7 @@ public static class BuildContextArchive
     public static async Task<(byte[] Archive, DockerBuildContext Context)> CreateBytesAsync(
         string contextDirectory,
         string dockerfilePath,
+        long maximumArchiveBytes,
         CancellationToken cancellationToken)
     {
         var archivePath = Path.Combine(Path.GetTempPath(), "citadel-build-contexts", $"{Guid.NewGuid():N}.tar");
@@ -687,7 +739,13 @@ public static class BuildContextArchive
 
         try
         {
-            var context = await CreateAsync(contextDirectory, dockerfilePath, archivePath, cancellationToken).ConfigureAwait(false);
+            var context = await CreateAsync(
+                    contextDirectory,
+                    dockerfilePath,
+                    archivePath,
+                    cancellationToken,
+                    maximumArchiveBytes)
+                .ConfigureAwait(false);
             var archive = await System.IO.File.ReadAllBytesAsync(archivePath, cancellationToken).ConfigureAwait(false);
             return (archive, context);
         }
@@ -701,6 +759,123 @@ public static class BuildContextArchive
         => path.EndsWith(Path.DirectorySeparatorChar) || path.EndsWith(Path.AltDirectorySeparatorChar)
             ? path
             : path + Path.DirectorySeparatorChar;
+
+    private static async Task WriteFileEntryAsync(
+        TarWriter writer,
+        string filePath,
+        string archiveName,
+        CancellationToken cancellationToken)
+    {
+        var file = new FileInfo(filePath);
+        if (file.LinkTarget is { Length: > 0 } linkTarget)
+        {
+            var linkEntry = new GnuTarEntry(TarEntryType.SymbolicLink, archiveName)
+            {
+                LinkName = linkTarget,
+                ModificationTime = file.LastWriteTimeUtc
+            };
+            await writer.WriteEntryAsync(linkEntry, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await using var input = new FileStream(
+            filePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: 64 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var entry = new GnuTarEntry(TarEntryType.RegularFile, archiveName)
+        {
+            DataStream = input,
+            ModificationTime = file.LastWriteTimeUtc
+        };
+        if (!OperatingSystem.IsWindows())
+            entry.Mode = System.IO.File.GetUnixFileMode(filePath);
+
+        await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+    }
+
+    private sealed class LimitedWriteStream(Stream inner, long maximumBytes) : Stream
+    {
+        private long written;
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => written;
+        public override long Position
+        {
+            get => written;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => inner.Flush();
+        public override Task FlushAsync(CancellationToken cancellationToken)
+            => inner.FlushAsync(cancellationToken);
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Reserve(count);
+            inner.Write(buffer, offset, count);
+            written += count;
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Reserve(buffer.Length);
+            inner.Write(buffer);
+            written += buffer.Length;
+        }
+
+        public override async ValueTask WriteAsync(
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            Reserve(buffer.Length);
+            await inner.WriteAsync(buffer, cancellationToken);
+            written += buffer.Length;
+        }
+
+        public override async Task WriteAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken)
+        {
+            Reserve(count);
+            await inner.WriteAsync(buffer.AsMemory(offset, count), cancellationToken);
+            written += count;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+            => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin)
+            => throw new NotSupportedException();
+
+        public override void SetLength(long value)
+            => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                inner.Flush();
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.FlushAsync();
+            GC.SuppressFinalize(this);
+        }
+
+        private void Reserve(int count)
+        {
+            if (count < 0 || written > maximumBytes - count)
+                throw new BuildContextSizeLimitExceededException(maximumBytes);
+        }
+    }
 
     private static string ToArchivePath(string path)
         => path.Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
@@ -718,14 +893,22 @@ public static class BuildContextArchive
     }
 }
 
+public sealed class BuildContextSizeLimitExceededException(long maximumBytes)
+    : IOException($"Docker build context exceeds the maximum archive size of {maximumBytes} bytes.")
+{
+    public long MaximumBytes { get; } = maximumBytes;
+}
+
 internal sealed class DockerIgnoreMatcher
 {
     private static readonly string[] AlwaysIgnoredDirectories = [".git"];
     private readonly IReadOnlyList<DockerIgnoreRule> rules;
+    private readonly bool hasIncludeRules;
 
     private DockerIgnoreMatcher(IReadOnlyList<DockerIgnoreRule> rules)
     {
         this.rules = rules;
+        hasIncludeRules = rules.Any(static rule => rule.Include);
     }
 
     public static DockerIgnoreMatcher Load(string contextRoot)
@@ -738,17 +921,31 @@ internal sealed class DockerIgnoreMatcher
         foreach (var rawLine in System.IO.File.ReadLines(path))
         {
             var line = rawLine.Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
+            if (line.Length == 0)
                 continue;
 
-            var include = line.StartsWith('!');
+            if (line.StartsWith("\\#", StringComparison.Ordinal))
+                line = line[1..];
+            else if (line.StartsWith('#'))
+                continue;
+
+            var include = line.StartsWith('!') && !line.StartsWith("\\!", StringComparison.Ordinal);
             if (include)
                 line = line[1..].Trim();
+            else if (line.StartsWith("\\!", StringComparison.Ordinal))
+                line = line[1..];
 
             if (line.Length == 0)
                 continue;
 
-            rules.Add(new DockerIgnoreRule(NormalizePattern(line), include));
+            var rooted = line.StartsWith('/');
+            var pattern = NormalizePattern(line);
+            rules.Add(new DockerIgnoreRule(
+                new System.Text.RegularExpressions.Regex(
+                    ToRegexPattern(pattern, rooted || pattern.Contains('/')),
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                    TimeSpan.FromSeconds(1)),
+                include));
         }
 
         return new DockerIgnoreMatcher(rules);
@@ -757,9 +954,7 @@ internal sealed class DockerIgnoreMatcher
     public bool IsIgnored(string relativePath)
     {
         var normalized = relativePath.TrimStart('/').Replace('\\', '/');
-        if (AlwaysIgnoredDirectories.Any(dir =>
-                normalized.Equals(dir, StringComparison.Ordinal)
-                || normalized.StartsWith(dir + "/", StringComparison.Ordinal)))
+        if (IsAlwaysIgnored(normalized))
         {
             return true;
         }
@@ -767,45 +962,97 @@ internal sealed class DockerIgnoreMatcher
         var ignored = false;
         foreach (var rule in rules)
         {
-            if (Matches(rule.Pattern, normalized))
+            if (rule.Regex.IsMatch(normalized))
                 ignored = !rule.Include;
         }
 
         return ignored;
     }
 
+    public bool ShouldTraverseDirectory(string relativePath)
+    {
+        var normalized = relativePath.TrimStart('/').Replace('\\', '/');
+        if (IsAlwaysIgnored(normalized))
+            return false;
+
+        // With no negation rule, a directory that is ignored cannot contain anything that
+        // will later be re-included, so avoid walking it. If negations exist, traversal is
+        // conservative to preserve their ordered semantics.
+        return !IsIgnored(normalized) || hasIncludeRules;
+    }
+
+    private static bool IsAlwaysIgnored(string normalizedPath)
+        => AlwaysIgnoredDirectories.Any(dir =>
+            normalizedPath.Equals(dir, StringComparison.Ordinal)
+            || normalizedPath.StartsWith(dir + "/", StringComparison.Ordinal));
+
     private static string NormalizePattern(string pattern)
         => pattern.Trim()
-            .TrimStart('/')
+            .Trim('/')
             .Replace('\\', '/');
 
-    private static bool Matches(string pattern, string path)
+    private static string ToRegexPattern(string pattern, bool rooted)
     {
-        if (pattern.EndsWith('/'))
+        var builder = new StringBuilder();
+        builder.Append(rooted ? "^" : "(?:^|.*/)");
+
+        for (var index = 0; index < pattern.Length; index++)
         {
-            var dir = pattern.TrimEnd('/');
-            return path.Equals(dir, StringComparison.Ordinal)
-                   || path.StartsWith(dir + "/", StringComparison.Ordinal)
-                   || path.Contains("/" + dir + "/", StringComparison.Ordinal);
+            var value = pattern[index];
+            if (value == '*')
+            {
+                if (index + 1 < pattern.Length && pattern[index + 1] == '*')
+                {
+                    while (index + 1 < pattern.Length && pattern[index + 1] == '*')
+                        index++;
+
+                    if (index + 1 < pattern.Length && pattern[index + 1] == '/')
+                    {
+                        index++;
+                        builder.Append("(?:.*/)?");
+                    }
+                    else
+                    {
+                        builder.Append(".*");
+                    }
+                }
+                else
+                {
+                    builder.Append("[^/]*");
+                }
+                continue;
+            }
+
+            if (value == '?')
+            {
+                builder.Append("[^/]");
+                continue;
+            }
+
+            if (value == '[')
+            {
+                var closing = pattern.IndexOf(']', index + 1);
+                if (closing > index + 1)
+                {
+                    var characterClass = pattern[(index + 1)..closing];
+                    if (characterClass.StartsWith('!'))
+                        characterClass = "^" + characterClass[1..];
+                    builder.Append('[').Append(characterClass).Append(']');
+                    index = closing;
+                    continue;
+                }
+            }
+
+            builder.Append(System.Text.RegularExpressions.Regex.Escape(value.ToString()));
         }
 
-        if (pattern.Contains('*'))
-            return WildcardMatches(pattern, path) || WildcardMatches("**/" + pattern, path);
-
-        return path.Equals(pattern, StringComparison.Ordinal)
-               || path.StartsWith(pattern + "/", StringComparison.Ordinal)
-               || path.EndsWith("/" + pattern, StringComparison.Ordinal);
+        builder.Append("(?:/.*)?$");
+        return builder.ToString();
     }
 
-    private static bool WildcardMatches(string pattern, string path)
-    {
-        var escaped = System.Text.RegularExpressions.Regex.Escape(pattern)
-            .Replace("\\*\\*", ".*", StringComparison.Ordinal)
-            .Replace("\\*", "[^/]*", StringComparison.Ordinal);
-        return System.Text.RegularExpressions.Regex.IsMatch(path, "^" + escaped + "$");
-    }
-
-    private sealed record DockerIgnoreRule(string Pattern, bool Include);
+    private sealed record DockerIgnoreRule(
+        System.Text.RegularExpressions.Regex Regex,
+        bool Include);
 }
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Default)]

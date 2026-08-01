@@ -25,7 +25,12 @@ public interface ICommandExecutor
         IDictionary<string, string>? environmentVariables = null, string? workingDirectory = null, string? dockerConfigDirectory = null, CancellationToken cancellationToken = default);
 }
 
-public sealed record ProcessExecutionResult(int ExitCode, string StandardOutput, string StandardError)
+public sealed record ProcessExecutionResult(
+    int ExitCode,
+    string StandardOutput,
+    string StandardError,
+    bool StandardOutputTruncated = false,
+    bool StandardErrorTruncated = false)
 {
     public bool IsSuccess => ExitCode == 0;
 }
@@ -43,6 +48,9 @@ public sealed record ProcessOutput(string? StdOut, string? StdErr, int? ExitCode
 
 internal sealed class CommandExecutor : ICommandExecutor
 {
+    internal const int MaximumCapturedStandardOutputBytes = 4 * 1024 * 1024;
+    internal const int MaximumCapturedStandardErrorBytes = 1024 * 1024;
+
     private static readonly AsyncPolicy<ProcessExecutionResult> TimeoutPolicy =
         Policy.TimeoutAsync<ProcessExecutionResult>(TimeSpan.FromSeconds(120));
 
@@ -91,6 +99,10 @@ internal sealed class CommandExecutor : ICommandExecutor
                 -2,
                 string.Empty,
                 "Process timed out.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -351,15 +363,48 @@ internal sealed class CommandExecutor : ICommandExecutor
 
         process.Start();
 
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        var stdoutTask = ReadBoundedAsync(
+            process.StandardOutput.BaseStream,
+            MaximumCapturedStandardOutputBytes,
+            terminateOnLimit: false,
+            onLimitReached: null,
+            cancellationToken);
+        var stderrTask = ReadBoundedAsync(
+            process.StandardError.BaseStream,
+            MaximumCapturedStandardErrorBytes,
+            terminateOnLimit: false,
+            onLimitReached: null,
+            cancellationToken);
 
-        await process.WaitForExitAsync(cancellationToken);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
 
-        return new ProcessExecutionResult(
-            process.ExitCode,
-            await stdoutTask,
-            await stderrTask);
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
+            return new ProcessExecutionResult(
+                process.ExitCode,
+                Encoding.UTF8.GetString(stdout.Bytes),
+                Encoding.UTF8.GetString(stderr.Bytes),
+                stdout.IsTruncated,
+                stderr.IsTruncated);
+        }
+        finally
+        {
+            if (!process.HasExited)
+                TryKill(process);
+
+            try
+            {
+                await process.WaitForExitAsync(CancellationToken.None)
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch
+            {
+            }
+
+            await ObserveReadsAsync(stdoutTask, stderrTask);
+        }
     }
 
     private static async Task<ProcessBinaryExecutionResult> ExecuteBoundedCoreAsync(
@@ -414,8 +459,7 @@ internal sealed class CommandExecutor : ICommandExecutor
             if (!process.HasExited)
                 TryKill(process);
 
-            await ObserveReadAsync(stdoutTask);
-            await ObserveReadAsync(stderrTask);
+            await ObserveReadsAsync(stdoutTask, stderrTask);
         }
     }
 
@@ -493,17 +537,16 @@ internal sealed class CommandExecutor : ICommandExecutor
         return new BoundedReadResult(output.ToArray(), isTruncated);
     }
 
-    private static async Task ObserveReadAsync(Task<BoundedReadResult> task)
+    private static async Task ObserveReadsAsync(Task stdoutTask, Task stderrTask)
     {
+        var reads = Task.WhenAll(stdoutTask, stderrTask);
         try
         {
-            await task;
+            await reads.WaitAsync(TimeSpan.FromSeconds(5));
         }
-        catch (OperationCanceledException)
+        catch
         {
-        }
-        catch (IOException)
-        {
+            _ = ObserveCompletionAsync(reads);
         }
     }
 
@@ -531,14 +574,30 @@ internal sealed class CommandExecutor : ICommandExecutor
     {
         var exe = Path.GetFileNameWithoutExtension(fileName);
 
-        if (exe.Equals("docker", StringComparison.OrdinalIgnoreCase)
+        if (exe.Equals("git", StringComparison.OrdinalIgnoreCase))
+            return FindGitCommand(args) is "ls-remote" or "rev-parse" or "fetch" or "cat-file" or "ls-tree" or "diff";
+
+        return exe.Equals("shoutrrr", StringComparison.OrdinalIgnoreCase)
             && args.Count > 0
-            && args[0].Equals("compose", StringComparison.OrdinalIgnoreCase))
+            && args[0].Equals("verify", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? FindGitCommand(IReadOnlyList<string> args)
+    {
+        for (var index = 0; index < args.Count; index++)
         {
-            return false;
+            var argument = args[index];
+            if (argument is "-c" or "-C")
+            {
+                index++;
+                continue;
+            }
+
+            if (!argument.StartsWith("-", StringComparison.Ordinal))
+                return argument;
         }
 
-        return true;
+        return null;
     }
 
     private static void TryKill(Process process)

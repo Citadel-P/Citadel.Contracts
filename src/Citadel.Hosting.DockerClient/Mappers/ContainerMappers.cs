@@ -7,6 +7,8 @@ internal static class ContainerMappers
     private const string CitadelStackIdLabel = "com.citadel.stack-id";
     private const string CitadelSystemLabel = "com.citadel.system";
     private const string CitadelSystemRoleLabel = "com.citadel.system-role";
+    private const string CitadelLabelPrefix = "com.citadel.";
+    private const string LegacyCitadelLabelPrefix = "x-citadel.";
 
     public static IEnumerable<ContainerResult> Map(this ICollection<ContainerSummary> containers)
     => containers.Select(Map);
@@ -27,9 +29,15 @@ internal static class ContainerMappers
             Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null,
             StackId: GetStackId(container.Labels),
             IsSystem: isSystem,
-            SystemRole: isSystem ? GetSystemRole(container.Labels) : null
+            SystemRole: isSystem ? GetSystemRole(container.Labels) : null,
+            HasCitadelOwnershipLabels: HasCitadelOwnershipLabels(container.Labels)
         );
     }
+
+    private static bool HasCitadelOwnershipLabels(IDictionary<string, string>? labels)
+        => labels?.Keys.Any(label =>
+            label.StartsWith(CitadelLabelPrefix, StringComparison.OrdinalIgnoreCase)
+            || label.StartsWith(LegacyCitadelLabelPrefix, StringComparison.OrdinalIgnoreCase)) == true;
 
     private static bool IsSystemContainer(IDictionary<string, string>? labels)
         => labels is not null

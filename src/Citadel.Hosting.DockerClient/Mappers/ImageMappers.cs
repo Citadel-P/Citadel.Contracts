@@ -13,7 +13,7 @@ internal static class ImageMappers
             ParentId: image.ParentId,
             SharedSize: image.SharedSize,
             Created: image.Created,
-            VirtualSize: image?.VirtualSize ?? 0,
+            VirtualSize: image.VirtualSize ?? 0,
             RepoTags: image.RepoTags?.ToList() ?? [],
             RepoDigests: image.RepoDigests?.ToList() ?? [],
             Labels: image.Labels?.ToDictionary() ?? []

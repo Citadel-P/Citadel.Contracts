@@ -10,6 +10,7 @@ internal sealed class BuildKitSecretSession : IAsyncDisposable
 public const int MaxSecretBytes = 60 * 1024;
 private const int MaxDataFrameBytes = 16 * 1024;
 private const int MaxInboundDataBytes = 64 * 1024;
+internal const int MaxConcurrentRequestStreams = 128;
 public const string SecretServiceMethod = "/moby.buildkit.secrets.v1.Secrets/GetSecret";
 
     private static readonly byte[] ClientPreface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"u8.ToArray();
@@ -18,6 +19,8 @@ public const string SecretServiceMethod = "/moby.buildkit.secrets.v1.Secrets/Get
     private readonly CancellationTokenSource cts = new();
     private Task? serveTask;
     private Stream? stream;
+
+    internal Task Completion => serveTask ?? Task.CompletedTask;
 
     public string Id { get; } = Guid.NewGuid().ToString("N");
 
@@ -96,50 +99,72 @@ public const string SecretServiceMethod = "/moby.buildkit.secrets.v1.Secrets/Get
         await WriteFrameAsync(sessionStream, Http2FrameType.Settings, 0, 0, ReadOnlyMemory<byte>.Empty, cancellationToken).ConfigureAwait(false);
 
         var streams = new Dictionary<int, MemoryStream>();
-        while (!cancellationToken.IsCancellationRequested)
+        try
         {
-            var frame = await ReadFrameAsync(sessionStream, cancellationToken).ConfigureAwait(false);
-            if (frame is null)
-                return;
-
-            switch (frame.Value.Type)
+            while (!cancellationToken.IsCancellationRequested)
             {
-                case Http2FrameType.Settings when (frame.Value.Flags & 0x1) == 0:
-                    await WriteFrameAsync(sessionStream, Http2FrameType.Settings, 0x1, 0, ReadOnlyMemory<byte>.Empty, cancellationToken).ConfigureAwait(false);
-                    break;
-                case Http2FrameType.Ping:
-                    await WriteFrameAsync(sessionStream, Http2FrameType.Ping, 0x1, 0, frame.Value.Payload, cancellationToken).ConfigureAwait(false);
-                    break;
-                case Http2FrameType.Headers:
-                    streams.TryAdd(frame.Value.StreamId, new MemoryStream());
-                    if ((frame.Value.Flags & 0x1) != 0)
-                        await WriteSecretResponseAsync(sessionStream, frame.Value.StreamId, string.Empty, cancellationToken).ConfigureAwait(false);
-                    break;
-                case Http2FrameType.Data:
-                    if (!streams.TryGetValue(frame.Value.StreamId, out var body))
-                    {
-                        body = new MemoryStream();
-                        streams[frame.Value.StreamId] = body;
-                    }
-
-                    var payload = RemovePadding(frame.Value.Payload, frame.Value.Flags);
-                    if (body.Length + payload.Length > MaxInboundDataBytes)
-                        throw new InvalidDataException("Docker BuildKit secret request exceeded the maximum supported size.");
-
-                    await body.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-                    if ((frame.Value.Flags & 0x1) != 0)
-                    {
-                        var secretId = TryReadGrpcSecretId(body.ToArray());
-                        await WriteSecretResponseAsync(sessionStream, frame.Value.StreamId, secretId, cancellationToken).ConfigureAwait(false);
-                        await body.DisposeAsync().ConfigureAwait(false);
-                        streams.Remove(frame.Value.StreamId);
-                    }
-
-                    break;
-                case Http2FrameType.GoAway:
+                var frame = await ReadFrameAsync(sessionStream, cancellationToken).ConfigureAwait(false);
+                if (frame is null)
                     return;
+
+                switch (frame.Value.Type)
+                {
+                    case Http2FrameType.Settings when (frame.Value.Flags & 0x1) == 0:
+                        await WriteFrameAsync(sessionStream, Http2FrameType.Settings, 0x1, 0, ReadOnlyMemory<byte>.Empty, cancellationToken).ConfigureAwait(false);
+                        break;
+                    case Http2FrameType.Ping:
+                        await WriteFrameAsync(sessionStream, Http2FrameType.Ping, 0x1, 0, frame.Value.Payload, cancellationToken).ConfigureAwait(false);
+                        break;
+                    case Http2FrameType.Headers:
+                        var headerBody = AddRequestStream(streams, frame.Value.StreamId);
+                        if ((frame.Value.Flags & 0x1) != 0)
+                        {
+                            await WriteSecretResponseAsync(sessionStream, frame.Value.StreamId, string.Empty, cancellationToken).ConfigureAwait(false);
+                            await headerBody.DisposeAsync().ConfigureAwait(false);
+                            streams.Remove(frame.Value.StreamId);
+                        }
+                        break;
+                    case Http2FrameType.Data:
+                        if (!streams.TryGetValue(frame.Value.StreamId, out var body))
+                            body = AddRequestStream(streams, frame.Value.StreamId);
+
+                        var payload = RemovePadding(frame.Value.Payload, frame.Value.Flags);
+                        if (body.Length + payload.Length > MaxInboundDataBytes)
+                            throw new InvalidDataException("Docker BuildKit secret request exceeded the maximum supported size.");
+
+                        await body.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+                        if ((frame.Value.Flags & 0x1) != 0)
+                        {
+                            var secretId = TryReadGrpcSecretId(body.ToArray());
+                            await WriteSecretResponseAsync(sessionStream, frame.Value.StreamId, secretId, cancellationToken).ConfigureAwait(false);
+                            await body.DisposeAsync().ConfigureAwait(false);
+                            streams.Remove(frame.Value.StreamId);
+                        }
+
+                        break;
+                    case Http2FrameType.GoAway:
+                        return;
+                }
             }
         }
+        finally
+        {
+            foreach (var body in streams.Values)
+                await body.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static MemoryStream AddRequestStream(Dictionary<int, MemoryStream> streams, int streamId)
+    {
+        if (streams.TryGetValue(streamId, out var existing))
+            return existing;
+
+        if (streams.Count >= MaxConcurrentRequestStreams)
+            throw new InvalidDataException("Docker BuildKit secret session opened too many concurrent request streams.");
+
+        var body = new MemoryStream();
+        streams.Add(streamId, body);
+        return body;
     }
 
     private async Task WriteSecretResponseAsync(Stream sessionStream, int streamId, string? secretId, CancellationToken cancellationToken)
