@@ -3194,7 +3194,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Get("/tasks")]
-        Task<ICollection<Task>> TaskList([Query] string filters, CancellationToken cancellationToken = default);
+        Task<ICollection<Task1>> TaskList([Query] string filters, CancellationToken cancellationToken = default);
 
         /// <summary>Inspect a task</summary>
         /// <param name="id">ID of the task</param>
@@ -3221,7 +3221,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Get("/tasks/{id}")]
-        Task<Task> TaskInspect(string id, CancellationToken cancellationToken = default);
+        Task<Task1> TaskInspect(string id, CancellationToken cancellationToken = default);
 
         /// <summary>Get task logs</summary>
         /// <remarks>

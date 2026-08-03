@@ -22,6 +22,7 @@ public interface IPlatformService
 
 internal class PlatformService(
     IDockerClient dockerClient,
+    DockerApiVersionState dockerApiVersionState,
     IContainerService containerService,
     IHostDiskUsageProvider hostDiskUsageProvider,
     IDockerStorageUsageProvider dockerStorageUsageProvider) : IPlatformService
@@ -88,6 +89,16 @@ internal class PlatformService(
         try
         {
             var sysInfo = await dockerClient.SystemInfo(cancellationToken);
+            dockerApiVersionState.ObserveDaemon(sysInfo.ID);
+
+            Swarm? swarm = null;
+            if (includeAgentRuntimeImage
+                && sysInfo.Swarm?.LocalNodeState == LocalNodeState.Active
+                && sysInfo.Swarm.ControlAvailable == true)
+            {
+                swarm = await dockerClient.SwarmInspect(cancellationToken);
+            }
+
             var networksTsk = dockerClient.NetworkList(null, cancellationToken);
             var volumesTsk = dockerClient.VolumeList(null, cancellationToken);
             var cpuCount = Math.Max(1, sysInfo.NCPU ?? 1);
@@ -103,8 +114,17 @@ internal class PlatformService(
             var agentRuntimeImage = await agentRuntimeImageTsk;
             var storageUsage = await storageUsageTask;
             var disk = hostDiskUsageProvider.Read(sysInfo.DockerRootDir);
+            var version = dockerApiVersionState.Current;
+            if (version is null)
+            {
+                return Result.Failure<PlatformInfoResult>(new InternalServerError(
+                    "Docker API version negotiation did not complete."));
+            }
 
-            var message = sysInfo.Map() with
+            var message = sysInfo.Map(
+                version.NegotiatedVersion,
+                version.DaemonMinimumVersion,
+                swarm) with
             {
                 Id = sysInfo.ID,
                 NetworkCount = Convert.ToInt16(networks.Count),

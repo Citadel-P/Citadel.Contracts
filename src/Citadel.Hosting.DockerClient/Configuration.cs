@@ -14,6 +14,9 @@ public static class Configuration
 {
     public static IServiceCollection RegisterDockerClient(this IServiceCollection services)
     {
+        services.AddSingleton<DockerApiVersionState>();
+        services.AddTransient<DockerApiVersionHandler>();
+
         services
             .AddRefitClient<IDockerClient>(new RefitSettings()
             {
@@ -24,6 +27,7 @@ public static class Configuration
                 c.BaseAddress = new Uri("http://localhost");
             })
             .ConfigurePrimaryHttpMessageHandler(SocketFactory.CreateMessageHandler)
+            .AddHttpMessageHandler<DockerApiVersionHandler>()
             .AddPolicyHandler(GetRetryPolicy());
 
         services

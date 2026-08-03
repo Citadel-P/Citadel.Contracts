@@ -15,6 +15,8 @@ public sealed record PlatformInfoResult(
     long CpuCount,
     long MemoryTotal,
     string ServerVersion,
+    string ApiVersion,
+    string MinimumApiVersion,
     SwarmInfoResult? SwarmInfo,
     PlatformStatResult? PlatformStatistics = null,
     string? AgentRuntimeImage = null,

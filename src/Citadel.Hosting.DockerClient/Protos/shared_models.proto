@@ -1,5 +1,6 @@
 syntax = "proto3";
 import "google/protobuf/wrappers.proto";
+import "google/protobuf/timestamp.proto";
 
 package citadel.shared_models.v1;
 
@@ -459,6 +460,8 @@ message PlatformInfoResponse {
     string agentRuntimeImage = 17;
     optional int64 imageUsedBytes = 18;
     optional int64 volumeUsedBytes = 19;
+    string apiVersion = 20;
+    string minimumApiVersion = 21;
 }
 
 message SwarmInfoMessage {
@@ -470,6 +473,8 @@ message SwarmInfoMessage {
     repeated SwarmPeerMessage remoteManagers = 6;
     sint64 nodes = 7;
     sint64 managers = 8;
+    string clusterID = 9;
+    google.protobuf.Timestamp clusterCreatedAt = 10;
 }
 
 message SwarmPeerMessage {

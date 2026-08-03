@@ -5,7 +5,11 @@ namespace Hosting.DockerClient.Mappers;
 
 internal static class PlatformMappers
 {
-    public static PlatformInfoResult Map(this SystemInfo response)
+    public static PlatformInfoResult Map(
+        this SystemInfo response,
+        string apiVersion,
+        string minimumApiVersion,
+        Swarm? swarm)
     {
         return new PlatformInfoResult
         (
@@ -17,17 +21,19 @@ internal static class PlatformMappers
             Architecture: response.Architecture,
             OperatingSystem: response.OperatingSystem,
             ServerVersion: response.ServerVersion,
+            ApiVersion: apiVersion,
+            MinimumApiVersion: minimumApiVersion,
             Driver: response.Driver,
             ImageCount: response.Images ?? 0,
             OsType: response.OSType,
             OsVersion: response.OSVersion,
             MemoryTotal: response.MemTotal ?? 0,
             CpuCount: response.NCPU ?? 0,
-            SwarmInfo: response.Swarm?.Map()
+            SwarmInfo: response.Swarm?.Map(swarm)
         );
     }
 
-    public static SwarmInfoResult Map(this SwarmInfo response)
+    public static SwarmInfoResult Map(this SwarmInfo response, Swarm? swarm)
     {
         return new SwarmInfoResult
         (
@@ -38,7 +44,9 @@ internal static class PlatformMappers
             Nodes: response.Nodes ?? 0,
             Managers: response.Managers ?? 0,
             LocalNodeState: response.LocalNodeState?.ToString() ?? string.Empty,
-            RemoteManagers: response.RemoteManagers?.Select(s => new SwarmPeerResult(Address: s.Addr, NodeId: s.NodeID )) ?? []
+            RemoteManagers: response.RemoteManagers?.Select(s => new SwarmPeerResult(Address: s.Addr, NodeId: s.NodeID )) ?? [],
+            ClusterId: swarm?.ID,
+            ClusterCreatedAt: DateTimeOffset.TryParse(swarm?.CreatedAt, out var createdAt) ? createdAt : null
         );
     }
 

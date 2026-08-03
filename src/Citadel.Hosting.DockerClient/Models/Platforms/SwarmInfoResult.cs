@@ -8,7 +8,9 @@ public sealed record SwarmInfoResult(
     string? Error,
     IEnumerable<SwarmPeerResult> RemoteManagers,
     long Nodes,
-    long Managers);
+    long Managers,
+    string? ClusterId = null,
+    DateTimeOffset? ClusterCreatedAt = null);
 
 public sealed record SwarmPeerResult(string NodeId, string Address);
 
