@@ -9,7 +9,9 @@ internal static class PlatformMappers
         this SystemInfo response,
         string apiVersion,
         string minimumApiVersion,
-        Swarm? swarm)
+        Swarm? swarm,
+        long? serviceCount = null,
+        long? runningTaskCount = null)
     {
         return new PlatformInfoResult
         (
@@ -29,11 +31,15 @@ internal static class PlatformMappers
             OsVersion: response.OSVersion,
             MemoryTotal: response.MemTotal ?? 0,
             CpuCount: response.NCPU ?? 0,
-            SwarmInfo: response.Swarm?.Map(swarm)
+            SwarmInfo: response.Swarm?.Map(swarm, serviceCount, runningTaskCount)
         );
     }
 
-    public static SwarmInfoResult Map(this SwarmInfo response, Swarm? swarm)
+    public static SwarmInfoResult Map(
+        this SwarmInfo response,
+        Swarm? swarm,
+        long? serviceCount = null,
+        long? runningTaskCount = null)
     {
         return new SwarmInfoResult
         (
@@ -46,7 +52,9 @@ internal static class PlatformMappers
             LocalNodeState: response.LocalNodeState?.ToString() ?? string.Empty,
             RemoteManagers: response.RemoteManagers?.Select(s => new SwarmPeerResult(Address: s.Addr, NodeId: s.NodeID )) ?? [],
             ClusterId: swarm?.ID,
-            ClusterCreatedAt: DateTimeOffset.TryParse(swarm?.CreatedAt, out var createdAt) ? createdAt : null
+            ClusterCreatedAt: DateTimeOffset.TryParse(swarm?.CreatedAt, out var createdAt) ? createdAt : null,
+            ServiceCount: serviceCount,
+            RunningTaskCount: runningTaskCount
         );
     }
 

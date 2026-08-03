@@ -475,6 +475,8 @@ message SwarmInfoMessage {
     sint64 managers = 8;
     string clusterID = 9;
     google.protobuf.Timestamp clusterCreatedAt = 10;
+    optional sint64 serviceCount = 11;
+    optional sint64 runningTaskCount = 12;
 }
 
 message SwarmPeerMessage {

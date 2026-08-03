@@ -10,7 +10,9 @@ public sealed record SwarmInfoResult(
     long Nodes,
     long Managers,
     string? ClusterId = null,
-    DateTimeOffset? ClusterCreatedAt = null);
+    DateTimeOffset? ClusterCreatedAt = null,
+    long? ServiceCount = null,
+    long? RunningTaskCount = null);
 
 public sealed record SwarmPeerResult(string NodeId, string Address);
 

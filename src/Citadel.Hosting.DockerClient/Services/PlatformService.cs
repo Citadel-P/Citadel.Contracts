@@ -5,6 +5,7 @@ using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Mappers;
 using Hosting.DockerClient.Models.Platforms;
 using LightResults;
+using Microsoft.Extensions.Logging;
 using Refit;
 
 namespace Hosting.DockerClient.Services;
@@ -25,9 +26,11 @@ internal class PlatformService(
     DockerApiVersionState dockerApiVersionState,
     IContainerService containerService,
     IHostDiskUsageProvider hostDiskUsageProvider,
-    IDockerStorageUsageProvider dockerStorageUsageProvider) : IPlatformService
+    IDockerStorageUsageProvider dockerStorageUsageProvider,
+    ILogger<PlatformService> logger) : IPlatformService
 {
     private const string EmptyFiltersJson = "{}";
+    private const string RunningTasksFiltersJson = "{\"desired-state\":[\"running\"]}";
     private const string UnusedImagesFiltersJson = "{\"dangling\":[\"false\"]}";
 
     public async Task<Result<HealthCheckResult>> HealthCheck(CancellationToken cancellationToken)
@@ -99,6 +102,19 @@ internal class PlatformService(
                 swarm = await dockerClient.SwarmInspect(cancellationToken);
             }
 
+            var serviceCountTask = swarm is null
+                ? Task.FromResult<long?>(null)
+                : TryGetSwarmCountAsync(
+                    ct => dockerClient.ServiceList(EmptyFiltersJson, status: null, cancellationToken: ct),
+                    "services",
+                    cancellationToken);
+            var runningTaskCountTask = swarm is null
+                ? Task.FromResult<long?>(null)
+                : TryGetSwarmCountAsync(
+                    ct => dockerClient.TaskList(RunningTasksFiltersJson, cancellationToken: ct),
+                    "running tasks",
+                    cancellationToken,
+                    task => task.Status?.State == TaskState.Running);
             var networksTsk = dockerClient.NetworkList(null, cancellationToken);
             var volumesTsk = dockerClient.VolumeList(null, cancellationToken);
             var cpuCount = Math.Max(1, sysInfo.NCPU ?? 1);
@@ -113,6 +129,8 @@ internal class PlatformService(
             var volumes = await volumesTsk;
             var agentRuntimeImage = await agentRuntimeImageTsk;
             var storageUsage = await storageUsageTask;
+            var serviceCount = await serviceCountTask;
+            var runningTaskCount = await runningTaskCountTask;
             var disk = hostDiskUsageProvider.Read(sysInfo.DockerRootDir);
             var version = dockerApiVersionState.Current;
             if (version is null)
@@ -124,7 +142,9 @@ internal class PlatformService(
             var message = sysInfo.Map(
                 version.NegotiatedVersion,
                 version.DaemonMinimumVersion,
-                swarm) with
+                swarm,
+                serviceCount,
+                runningTaskCount) with
             {
                 Id = sysInfo.ID,
                 NetworkCount = Convert.ToInt16(networks.Count),
@@ -149,6 +169,10 @@ internal class PlatformService(
 
             return message;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (ApiException ex)
         {
             return ex.ToError<PlatformInfoResult>();
@@ -156,6 +180,28 @@ internal class PlatformService(
         catch (Exception ex)
         {
             return Result.Failure<PlatformInfoResult>(new InternalServerError(ex.Message));
+        }
+    }
+
+    private async Task<long?> TryGetSwarmCountAsync<T>(
+        Func<CancellationToken, Task<ICollection<T>>> getItems,
+        string resourceName,
+        CancellationToken cancellationToken,
+        Func<T, bool>? isCounted = null)
+    {
+        try
+        {
+            var items = await getItems(cancellationToken);
+            return isCounted is null ? items.Count : items.LongCount(isCounted);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read Swarm {ResourceName} for the platform summary", resourceName);
+            return null;
         }
     }
 
