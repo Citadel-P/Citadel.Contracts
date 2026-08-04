@@ -11,6 +11,8 @@ public abstract class PatchCommandValidator<TCommand, TModel> : AbstractValidato
     protected PatchCommandValidator(Expression<Func<TCommand, JsonMergePatchDocument<TModel>>> patchSelector,
         JsonTypeInfo<TModel> jsonTypeInfo, IValidator<TModel> modelValidator)
     {
+        var getPatch = patchSelector.Compile(preferInterpretation: true);
+
         RuleFor(patchSelector)
             .NotNull()
             .WithMessage("Patch cannot be null.");
@@ -18,7 +20,10 @@ public abstract class PatchCommandValidator<TCommand, TModel> : AbstractValidato
         RuleFor(x => x)
             .Custom((command, context) =>
             {
-                var patchDoc = patchSelector.Compile()(command);
+                var patchDoc = getPatch(command);
+                if (patchDoc is null)
+                    return;
+
                 JsonNode? patchNode;
 
                 try
@@ -30,6 +35,9 @@ public abstract class PatchCommandValidator<TCommand, TModel> : AbstractValidato
                     context.AddFailure("Patch", $"Invalid patch JSON: {ex.Message}");
                     return;
                 }
+
+                if (patchNode is JsonObject { Count: 0 })
+                    return;
 
                 RemoveNullProperties(patchNode);
 

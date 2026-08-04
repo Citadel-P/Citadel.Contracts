@@ -40,6 +40,7 @@ public static class Configuration
             .AddSingleton<IStreamService, StreamService>()
             .AddSingleton<IVolumeService, VolumeService>()
             .AddSingleton<INetworkService, NetworkService>()
+            .AddSingleton<ISwarmService, SwarmService>()
             .AddSingleton<ICommandExecutor, CommandExecutor>()
             .AddSingleton<IHostDiskUsageProvider, HostDiskUsageProvider>()
             .AddSingleton<IDockerStorageUsageProvider, DockerStorageUsageProvider>()
