@@ -20,6 +20,7 @@ namespace Hosting.DockerClient
     /// * The Task model class has been renamed to Task1 
     /// * The generated return type of <see cref="IDockerClient.SystemEvents"/> is EventMessage, it has been updated to <see cref="Stream"/> type
     /// * The generated return type of <see cref="IDockerClient.ImageCreate"/> has been set to <see cref="Stream"/>
+    /// * The generated return types of image export and Swarm log endpoints have been set to <see cref="Stream"/>
     /// * The generated return type of <see cref="IDockerClient.ExecStart"/> has been set to <see cref="Stream"/>
     /// * Add [Header("X-Registry-Auth")] string x_Registry_Auth param to the <see cref="IDockerClient.DistributionInspect"/>
     /// * Type <see cref="NetworkStats"/>  has been added (not present in the v1.49)
@@ -1751,7 +1752,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Get("/images/{name}/get")]
-        Task<FileResponse> ImageGet(string name, [Query] string platform, CancellationToken cancellationToken = default);
+        Task<Stream> ImageGet(string name, [Query] string platform, CancellationToken cancellationToken = default);
 
         /// <summary>Export several images</summary>
         /// <remarks>
@@ -1790,7 +1791,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Get("/images/get")]
-        Task<FileResponse> ImageGetAll([Query(CollectionFormat.Multi)] IEnumerable<string> names, [Query] string platform, CancellationToken cancellationToken = default);
+        Task<Stream> ImageGetAll([Query(CollectionFormat.Multi)] IEnumerable<string> names, [Query] string platform, CancellationToken cancellationToken = default);
 
         /// <summary>Import images</summary>
         /// <remarks>
@@ -3159,7 +3160,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Get("/services/{id}/logs")]
-        Task<FileResponse> ServiceLogs(string id, [Query] bool? details, [Query] bool? follow, [Query] bool? stdout, [Query] bool? stderr, [Query] int? since, [Query] bool? timestamps, [Query] string tail, CancellationToken cancellationToken = default);
+        Task<Stream> ServiceLogs(string id, [Query] bool? details, [Query] bool? follow, [Query] bool? stdout, [Query] bool? stderr, [Query] int? since, [Query] bool? timestamps, [Query] string tail, CancellationToken cancellationToken = default);
 
         /// <summary>List tasks</summary>
         /// <param name="filters">
@@ -3265,7 +3266,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Get("/tasks/{id}/logs")]
-        Task<FileResponse> TaskLogs(string id, [Query] bool? details, [Query] bool? follow, [Query] bool? stdout, [Query] bool? stderr, [Query] int? since, [Query] bool? timestamps, [Query] string tail, CancellationToken cancellationToken = default);
+        Task<Stream> TaskLogs(string id, [Query] bool? details, [Query] bool? follow, [Query] bool? stdout, [Query] bool? stderr, [Query] int? since, [Query] bool? timestamps, [Query] string tail, CancellationToken cancellationToken = default);
 
         /// <summary>List secrets</summary>
         /// <param name="filters">

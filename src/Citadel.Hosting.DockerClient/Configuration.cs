@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using Hosting.DockerClient.Factories;
 using Hosting.DockerClient.Serializer;
 using Hosting.DockerClient.Services;
@@ -40,6 +40,7 @@ public static class Configuration
             .AddSingleton<IStreamService, StreamService>()
             .AddSingleton<IVolumeService, VolumeService>()
             .AddSingleton<INetworkService, NetworkService>()
+            .AddSingleton<ISwarmService, SwarmService>()
             .AddSingleton<ICommandExecutor, CommandExecutor>()
             .AddSingleton<IHostDiskUsageProvider, HostDiskUsageProvider>()
             .AddSingleton<IDockerStorageUsageProvider, DockerStorageUsageProvider>()

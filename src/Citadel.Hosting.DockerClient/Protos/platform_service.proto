@@ -66,7 +66,9 @@ message DaemonEventResponse {
         DaemonImageEventResponse daemonImageEventResponse = 2;
         DaemonVolumeEventResponse daemonVolumeEventResponse = 3;
         DaemonNetworkEventResponse daemonNetworkEventResponse = 4;
+        DaemonResourceEventResponse daemonResourceEventResponse = 5;
       }
+    DaemonEventScope scope = 6;
 }
 message DaemonContainerEventResponse {
     string action = 1; 
@@ -101,4 +103,16 @@ enum EventMessageType {
      Secret = 8;
      Service = 9;
      Volume = 10;
+}
+
+message DaemonResourceEventResponse {
+    EventMessageType type = 1;
+    string action = 2;
+    string resourceId = 3;
+}
+
+enum DaemonEventScope {
+     UnknownScope = 0;
+     LocalScope = 1;
+     SwarmScope = 2;
 }

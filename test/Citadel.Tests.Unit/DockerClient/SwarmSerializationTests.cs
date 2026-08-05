@@ -1,6 +1,9 @@
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using Hosting.DockerClient;
 using Hosting.DockerClient.Serializer;
+using Refit;
 
 namespace Tests.Unit.DockerClient;
 
@@ -42,5 +45,36 @@ public sealed class SwarmSerializationTests
 
         Assert.Equal("service-1", Assert.Single(services!).ID);
         Assert.Equal("task-1", Assert.Single(tasks!).ID);
+    }
+
+    [Fact]
+    public async Task DockerClient_ShouldReadSwarmLogsAsStreamWithoutJsonMetadata()
+    {
+        using var httpClient = new HttpClient(new StaticResponseHandler("service output\n"))
+        {
+            BaseAddress = new Uri("http://localhost")
+        };
+        var client = RestService.For<IDockerClient>(
+            httpClient,
+            new RefitSettings { ContentSerializer = new STJSourceGeneratorSerializer() });
+
+        await using var stream = await client.ServiceLogs(
+            "service-1", false, false, true, true, 0, true, "100",
+            TestContext.Current.CancellationToken);
+        using var reader = new StreamReader(stream);
+
+        Assert.Equal("service output\n", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+    }
+
+    private sealed class StaticResponseHandler(string content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes(content))
+            });
     }
 }

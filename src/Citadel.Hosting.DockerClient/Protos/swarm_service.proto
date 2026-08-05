@@ -1,0 +1,152 @@
+syntax = "proto3";
+
+import "google/protobuf/timestamp.proto";
+
+package citadel.swarm.v1;
+
+service SwarmService {
+  rpc ListNodes (ListSwarmNodesRequest) returns (ListSwarmNodesResponse);
+  rpc InspectNode (InspectSwarmNodeRequest) returns (SwarmNodeMessage);
+  rpc ListServices (ListSwarmServicesRequest) returns (ListSwarmServicesResponse);
+  rpc InspectService (InspectSwarmServiceRequest) returns (SwarmServiceMessage);
+  rpc GetServiceLogs (SwarmLogsRequest) returns (SwarmLogsResponse);
+  rpc ListTasks (ListSwarmTasksRequest) returns (ListSwarmTasksResponse);
+  rpc InspectTask (InspectSwarmTaskRequest) returns (SwarmTaskMessage);
+  rpc GetTaskLogs (SwarmLogsRequest) returns (SwarmLogsResponse);
+  rpc ListNetworks (ListSwarmNetworksRequest) returns (ListSwarmNetworksResponse);
+  rpc InspectNetwork (InspectSwarmNetworkRequest) returns (SwarmNetworkMessage);
+  rpc ListSecrets (ListSwarmSecretsRequest) returns (ListSwarmSecretsResponse);
+  rpc InspectSecret (InspectSwarmSecretRequest) returns (SwarmSecretMessage);
+  rpc ListConfigs (ListSwarmConfigsRequest) returns (ListSwarmConfigsResponse);
+  rpc InspectConfig (InspectSwarmConfigRequest) returns (SwarmConfigMessage);
+}
+
+message ListSwarmNodesRequest {
+  int32 maxItems = 1;
+  bool includeTaskCounts = 2;
+}
+
+message ListSwarmNodesResponse {
+  repeated SwarmNodeMessage nodes = 1;
+}
+
+message InspectSwarmNodeRequest {
+  string nodeId = 1;
+}
+
+message SwarmNodeMessage {
+  string id = 1;
+  uint64 versionIndex = 2;
+  string hostname = 3;
+  string role = 4;
+  bool isLeader = 5;
+  string reachability = 6;
+  string status = 7;
+  string statusMessage = 8;
+  string availability = 9;
+  string engineVersion = 10;
+  string operatingSystem = 11;
+  string architecture = 12;
+  string address = 13;
+  map<string, string> labels = 14;
+  int32 runningTaskCount = 15;
+  int32 desiredTaskCount = 16;
+  google.protobuf.Timestamp createdAt = 17;
+  google.protobuf.Timestamp updatedAt = 18;
+}
+
+message ListSwarmServicesRequest { int32 maxItems = 1; }
+message ListSwarmServicesResponse { repeated SwarmServiceMessage services = 1; }
+message InspectSwarmServiceRequest { string serviceId = 1; }
+message SwarmLogsRequest {
+  string resourceId = 1;
+  int32 tail = 2;
+}
+message SwarmLogsResponse {
+  repeated string lines = 1;
+  bool truncated = 2;
+}
+message SwarmServiceMessage {
+  string id = 1;
+  uint64 versionIndex = 2;
+  string name = 3;
+  string mode = 4;
+  string image = 5;
+  int32 runningTaskCount = 6;
+  int32 desiredTaskCount = 7;
+  string updateState = 8;
+  string updateMessage = 9;
+  repeated string ports = 10;
+  repeated string networkIds = 11;
+  repeated string secretIds = 12;
+  repeated string configIds = 13;
+  map<string, string> labels = 14;
+  google.protobuf.Timestamp createdAt = 15;
+  google.protobuf.Timestamp updatedAt = 16;
+}
+
+message ListSwarmTasksRequest { int32 maxItems = 1; }
+message ListSwarmTasksResponse { repeated SwarmTaskMessage tasks = 1; }
+message InspectSwarmTaskRequest { string taskId = 1; }
+message SwarmTaskMessage {
+  string id = 1;
+  uint64 versionIndex = 2;
+  string name = 3;
+  string serviceId = 4;
+  optional int32 slot = 5;
+  string nodeId = 6;
+  string desiredState = 7;
+  string state = 8;
+  string statusMessage = 9;
+  string error = 10;
+  string image = 11;
+  repeated string ports = 12;
+  google.protobuf.Timestamp statusTimestamp = 13;
+  google.protobuf.Timestamp createdAt = 14;
+  google.protobuf.Timestamp updatedAt = 15;
+  string containerId = 16;
+}
+
+message ListSwarmNetworksRequest { int32 maxItems = 1; }
+message ListSwarmNetworksResponse { repeated SwarmNetworkMessage networks = 1; }
+message InspectSwarmNetworkRequest { string networkId = 1; }
+message SwarmNetworkMessage {
+  string id = 1;
+  string name = 2;
+  string scope = 3;
+  string driver = 4;
+  bool isAttachable = 5;
+  bool isInternal = 6;
+  bool isIngress = 7;
+  bool isEncrypted = 8;
+  bool enableIpv6 = 9;
+  repeated string subnets = 10;
+  map<string, string> labels = 11;
+  google.protobuf.Timestamp createdAt = 12;
+}
+
+message ListSwarmSecretsRequest { int32 maxItems = 1; }
+message ListSwarmSecretsResponse { repeated SwarmSecretMessage secrets = 1; }
+message InspectSwarmSecretRequest { string secretId = 1; }
+message SwarmSecretMessage {
+  string id = 1;
+  uint64 versionIndex = 2;
+  string name = 3;
+  string driver = 4;
+  map<string, string> labels = 5;
+  google.protobuf.Timestamp createdAt = 6;
+  google.protobuf.Timestamp updatedAt = 7;
+}
+
+message ListSwarmConfigsRequest { int32 maxItems = 1; }
+message ListSwarmConfigsResponse { repeated SwarmConfigMessage configs = 1; }
+message InspectSwarmConfigRequest { string configId = 1; }
+message SwarmConfigMessage {
+  string id = 1;
+  uint64 versionIndex = 2;
+  string name = 3;
+  string templatingDriver = 4;
+  map<string, string> labels = 5;
+  google.protobuf.Timestamp createdAt = 6;
+  google.protobuf.Timestamp updatedAt = 7;
+}

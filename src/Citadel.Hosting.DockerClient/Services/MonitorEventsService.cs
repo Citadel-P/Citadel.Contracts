@@ -84,7 +84,7 @@ internal class MonitorEventsService(
     {
         await foreach (var ev in channel.Reader.ReadAllAsync(cancellationToken))
         {
-            var result = await GetEvent(ev, cancellationToken).ConfigureAwait(false);
+            var result = await GetEventAsync(ev, cancellationToken).ConfigureAwait(false);
             if (result != null)
             {
                 yield return result;
@@ -92,7 +92,7 @@ internal class MonitorEventsService(
         }
     }
 
-    private async Task<DaemonEventResult?> GetEvent(EventMessage message, CancellationToken cancellationToken)
+    internal async Task<DaemonEventResult?> GetEventAsync(EventMessage message, CancellationToken cancellationToken)
     {
         return message?.Type switch
         {
@@ -100,9 +100,22 @@ internal class MonitorEventsService(
             EventMessageType.Image => await GetImageEvent(message, cancellationToken),
             EventMessageType.Volume => await GetVolumeEvent(message, cancellationToken),
             EventMessageType.Network => await GetNetworkEvent(message, cancellationToken),
+            EventMessageType.Service or
+            EventMessageType.Node or
+            EventMessageType.Secret or
+            EventMessageType.Config or
+            EventMessageType.Builder => GetResourceEvent(message),
             _ => null,
         };
     }
+
+    private static DaemonResourceResult GetResourceEvent(EventMessage message) => new()
+    {
+        Type = message.Type!.Value,
+        Action = message.Action,
+        ResourceId = message.Actor?.ID ?? string.Empty,
+        Scope = message.Scope ?? EventMessageScope.Local
+    };
 
     private async Task<DaemonEventResult?> GetContainerEvent(EventMessage @event, CancellationToken cancellationToken)
     {
@@ -116,7 +129,8 @@ internal class MonitorEventsService(
             {
                 Action = "destroy",
                 ContainerId = @event.Actor.ID,
-                Container = new ContainerResult(Id: @event.Actor.ID, ContainerStat: ContainerStatResult.Empty)
+                Container = new ContainerResult(Id: @event.Actor.ID, ContainerStat: ContainerStatResult.Empty),
+                Scope = @event.Scope ?? EventMessageScope.Local
             };
         }
 
@@ -145,7 +159,8 @@ internal class MonitorEventsService(
         {
             Action = @event.Action,
             ContainerId = @event.Actor.ID,
-            Container = container
+            Container = container,
+            Scope = @event.Scope ?? EventMessageScope.Local
         };
     }
 
@@ -162,7 +177,8 @@ internal class MonitorEventsService(
             {
                 Action = @event.Action,
                 ImageId = @event.Actor.ID,
-                Image = null
+                Image = null,
+                Scope = @event.Scope ?? EventMessageScope.Local
             };
         }
 
@@ -178,7 +194,8 @@ internal class MonitorEventsService(
             {
                 Action = @event.Action,
                 ImageId = @event.Actor.ID,
-                Image = image.Map()
+                Image = image.Map(),
+                Scope = @event.Scope ?? EventMessageScope.Local
             };
         }
         return null;
@@ -192,7 +209,8 @@ internal class MonitorEventsService(
             {
                 Action = @event.Action,
                 VolumeId = @event.Actor.ID,
-                Volume = null
+                Volume = null,
+                Scope = @event.Scope ?? EventMessageScope.Local
             };
         }
 
@@ -208,7 +226,8 @@ internal class MonitorEventsService(
             {
                 Action = @event.Action,
                 VolumeId = @event.Actor.ID,
-                Volume = volume
+                Volume = volume,
+                Scope = @event.Scope ?? EventMessageScope.Local
             };
         }
         return null;
@@ -222,7 +241,8 @@ internal class MonitorEventsService(
             {
                 Action = @event.Action,
                 NetworkId = @event.Actor.ID,
-                Network = null
+                Network = null,
+                Scope = @event.Scope ?? EventMessageScope.Local
             };
         }
 
@@ -231,17 +251,22 @@ internal class MonitorEventsService(
             var networkResult = await networkService.GetAsync(@event.Actor.ID, cancellationToken);
             if (!networkResult.IsSuccess(out var network))
             {
-                return null;
+                return @event.Scope == EventMessageScope.Swarm
+                    ? GetResourceEvent(@event)
+                    : null;
             }
 
             return new DaemonNetworkResult
             {
                 Action = @event.Action,
                 NetworkId = @event.Actor.ID,
-                Network = network
+                Network = network,
+                Scope = @event.Scope ?? EventMessageScope.Local
             };
         }
-        return null;
+        return @event.Scope == EventMessageScope.Swarm
+            ? GetResourceEvent(@event)
+            : null;
     }
 
     private static ContainerSummaryState MapActionToState(string action, ContainerSummaryState currentState)

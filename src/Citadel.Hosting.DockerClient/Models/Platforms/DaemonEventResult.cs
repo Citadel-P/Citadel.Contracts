@@ -8,6 +8,13 @@ namespace Hosting.DockerClient.Models.Platforms;
 public abstract record DaemonEventResult
 {
     public string Action { get; init; }
+    public EventMessageScope Scope { get; init; }
+}
+
+public sealed record DaemonResourceResult : DaemonEventResult
+{
+    public EventMessageType Type { get; init; }
+    public string ResourceId { get; init; } = string.Empty;
 }
 
 public sealed record DaemonContainerResult : DaemonEventResult

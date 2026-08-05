@@ -1,4 +1,4 @@
-﻿using Hosting.Common.Converters;
+using Hosting.Common.Converters;
 using Hosting.DockerClient.HttpClient;
 using Hosting.DockerClient.Services;
 using System.Text.Json;
@@ -77,6 +77,14 @@ internal partial class ContainersContext : JsonSerializerContext
 [JsonSerializable(typeof(Swarm))]
 [JsonSerializable(typeof(ICollection<Service>))]
 [JsonSerializable(typeof(ICollection<Task1>))]
+[JsonSerializable(typeof(Task1))]
+[JsonSerializable(typeof(Node))]
+[JsonSerializable(typeof(ICollection<Node>))]
+[JsonSerializable(typeof(Service))]
+[JsonSerializable(typeof(Secret))]
+[JsonSerializable(typeof(ICollection<Secret>))]
+[JsonSerializable(typeof(Config))]
+[JsonSerializable(typeof(ICollection<Config>))]
 [JsonSerializable(typeof(PeerNode))]
 [JsonSerializable(typeof(ClusterInfo))]
 [JsonSerializable(typeof(ObjectVersion))]
