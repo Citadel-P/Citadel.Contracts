@@ -1,6 +1,7 @@
 syntax = "proto3";
 
 import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
 
 package citadel.swarm.v1;
 
@@ -17,8 +18,15 @@ service SwarmService {
   rpc InspectNetwork (InspectSwarmNetworkRequest) returns (SwarmNetworkMessage);
   rpc ListSecrets (ListSwarmSecretsRequest) returns (ListSwarmSecretsResponse);
   rpc InspectSecret (InspectSwarmSecretRequest) returns (SwarmSecretMessage);
+  rpc CreateSecret (CreateSwarmSecretRequest) returns (google.protobuf.Empty);
+  rpc UpdateSecretLabels (UpdateSwarmResourceLabelsRequest) returns (google.protobuf.Empty);
+  rpc DeleteSecret (DeleteSwarmSecretRequest) returns (google.protobuf.Empty);
   rpc ListConfigs (ListSwarmConfigsRequest) returns (ListSwarmConfigsResponse);
   rpc InspectConfig (InspectSwarmConfigRequest) returns (SwarmConfigMessage);
+  rpc GetConfigData (InspectSwarmConfigRequest) returns (SwarmConfigDataResponse);
+  rpc CreateConfig (CreateSwarmConfigRequest) returns (google.protobuf.Empty);
+  rpc UpdateConfigLabels (UpdateSwarmResourceLabelsRequest) returns (google.protobuf.Empty);
+  rpc DeleteConfig (DeleteSwarmConfigRequest) returns (google.protobuf.Empty);
 }
 
 message ListSwarmNodesRequest {
@@ -128,6 +136,17 @@ message SwarmNetworkMessage {
 message ListSwarmSecretsRequest { int32 maxItems = 1; }
 message ListSwarmSecretsResponse { repeated SwarmSecretMessage secrets = 1; }
 message InspectSwarmSecretRequest { string secretId = 1; }
+message CreateSwarmSecretRequest {
+  string name = 1;
+  bytes data = 2;
+  map<string, string> labels = 3;
+}
+message UpdateSwarmResourceLabelsRequest {
+  string resourceId = 1;
+  uint64 versionIndex = 2;
+  map<string, string> labels = 3;
+}
+message DeleteSwarmSecretRequest { string secretId = 1; }
 message SwarmSecretMessage {
   string id = 1;
   uint64 versionIndex = 2;
@@ -141,6 +160,13 @@ message SwarmSecretMessage {
 message ListSwarmConfigsRequest { int32 maxItems = 1; }
 message ListSwarmConfigsResponse { repeated SwarmConfigMessage configs = 1; }
 message InspectSwarmConfigRequest { string configId = 1; }
+message SwarmConfigDataResponse { bytes data = 1; }
+message CreateSwarmConfigRequest {
+  string name = 1;
+  bytes data = 2;
+  map<string, string> labels = 3;
+}
+message DeleteSwarmConfigRequest { string configId = 1; }
 message SwarmConfigMessage {
   string id = 1;
   uint64 versionIndex = 2;
