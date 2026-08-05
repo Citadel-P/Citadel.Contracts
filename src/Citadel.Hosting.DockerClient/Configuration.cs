@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using Hosting.DockerClient.Factories;
 using Hosting.DockerClient.Serializer;
 using Hosting.DockerClient.Services;

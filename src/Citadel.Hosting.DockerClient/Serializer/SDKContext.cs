@@ -1,4 +1,4 @@
-﻿using Hosting.Common.Converters;
+using Hosting.Common.Converters;
 using Hosting.DockerClient.HttpClient;
 using Hosting.DockerClient.Services;
 using System.Text.Json;

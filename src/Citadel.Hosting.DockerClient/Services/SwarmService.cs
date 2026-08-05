@@ -95,6 +95,14 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             };
         }, cancellationToken);
 
+    public Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () => MapTasks(await dockerClient.TaskList(
+            ActiveTaskFilters(),
+            cancellationToken), maxItems), cancellationToken);
+
+    public Task<Result<SwarmTaskResult>> InspectTaskAsync(string taskId, CancellationToken cancellationToken) =>
+        ExecuteAsync(async () => MapTask(await dockerClient.TaskInspect(taskId, cancellationToken)), cancellationToken);
+
     public Task<Result<SwarmLogsResult>> GetServiceLogsAsync(
         string serviceId,
         int tail,
@@ -111,14 +119,6 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
                 tail: NormalizeLogLines(tail).ToString(CultureInfo.InvariantCulture),
                 cancellationToken),
             cancellationToken);
-
-    public Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken) =>
-        ExecuteAsync(async () => MapTasks(await dockerClient.TaskList(
-            ActiveTaskFilters(),
-            cancellationToken), maxItems), cancellationToken);
-
-    public Task<Result<SwarmTaskResult>> InspectTaskAsync(string taskId, CancellationToken cancellationToken) =>
-        ExecuteAsync(async () => MapTask(await dockerClient.TaskInspect(taskId, cancellationToken)), cancellationToken);
 
     public Task<Result<SwarmLogsResult>> GetTaskLogsAsync(
         string taskId,
