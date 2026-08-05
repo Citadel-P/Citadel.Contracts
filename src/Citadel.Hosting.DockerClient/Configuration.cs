@@ -28,7 +28,9 @@ public static class Configuration
             })
             .ConfigurePrimaryHttpMessageHandler(SocketFactory.CreateMessageHandler)
             .AddHttpMessageHandler<DockerApiVersionHandler>()
-            .AddPolicyHandler(GetRetryPolicy());
+            .AddPolicyHandler(static request => IsSafeRead(request.Method)
+                ? GetRetryPolicy()
+                : Policy.NoOpAsync<HttpResponseMessage>());
 
         services
             .AddMemoryCache()
@@ -76,4 +78,7 @@ public static class Configuration
                 }
             );
     }
+
+    private static bool IsSafeRead(HttpMethod method) =>
+        method == HttpMethod.Get || method == HttpMethod.Head || method == HttpMethod.Options;
 }

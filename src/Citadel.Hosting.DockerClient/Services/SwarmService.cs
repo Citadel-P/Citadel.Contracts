@@ -27,8 +27,15 @@ public interface ISwarmService
     Task<Result<SwarmNetworkResult>> InspectNetworkAsync(string networkId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmSecretResult>>> ListSecretsAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmSecretResult>> InspectSecretAsync(string secretId, CancellationToken cancellationToken);
+    Task<Result> CreateSecretAsync(CreateSwarmSecretCommand command, CancellationToken cancellationToken);
+    Task<Result> UpdateSecretLabelsAsync(UpdateSwarmSecretLabelsCommand command, CancellationToken cancellationToken);
+    Task<Result> DeleteSecretAsync(string secretId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmConfigResult>>> ListConfigsAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmConfigResult>> InspectConfigAsync(string configId, CancellationToken cancellationToken);
+    Task<Result<byte[]>> GetConfigDataAsync(string configId, CancellationToken cancellationToken);
+    Task<Result> CreateConfigAsync(CreateSwarmConfigCommand command, CancellationToken cancellationToken);
+    Task<Result> UpdateConfigLabelsAsync(UpdateSwarmConfigLabelsCommand command, CancellationToken cancellationToken);
+    Task<Result> DeleteConfigAsync(string configId, CancellationToken cancellationToken);
 }
 
 internal sealed class SwarmService(IDockerClient dockerClient, IStreamService streamService) : ISwarmService
@@ -154,6 +161,33 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapSecret(await dockerClient.SecretInspect(secretId, cancellationToken)), cancellationToken);
 
+    public Task<Result> CreateSecretAsync(CreateSwarmSecretCommand command, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(async () =>
+        {
+            await dockerClient.SecretCreate(new Body5
+            {
+                Name = command.Name,
+                Data = Convert.ToBase64String(command.Data),
+                Labels = command.Labels.ToDictionary()
+            }, cancellationToken);
+        }, cancellationToken);
+
+    public Task<Result> UpdateSecretLabelsAsync(UpdateSwarmSecretLabelsCommand command, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(async () =>
+        {
+            var current = await dockerClient.SecretInspect(command.SecretId, cancellationToken);
+            await dockerClient.SecretUpdate(command.SecretId, command.VersionIndex, new SecretSpec
+            {
+                Name = current.Spec.Name,
+                Driver = current.Spec.Driver,
+                Templating = current.Spec.Templating,
+                Labels = command.Labels.ToDictionary()
+            }, cancellationToken);
+        }, cancellationToken);
+
+    public Task<Result> DeleteSecretAsync(string secretId, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(() => dockerClient.SecretDelete(secretId, cancellationToken), cancellationToken);
+
     public Task<Result<IReadOnlyList<SwarmConfigResult>>> ListConfigsAsync(int maxItems, CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapConfigs(await dockerClient.ConfigList(
             EmptyFiltersJson,
@@ -163,6 +197,42 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         string configId,
         CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapConfig(await dockerClient.ConfigInspect(configId, cancellationToken)), cancellationToken);
+
+    public Task<Result<byte[]>> GetConfigDataAsync(
+        string configId,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            var config = await dockerClient.ConfigInspect(configId, cancellationToken);
+            return Convert.FromBase64String(config.Spec?.Data ?? string.Empty);
+        }, cancellationToken);
+
+    public Task<Result> CreateConfigAsync(CreateSwarmConfigCommand command, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(async () =>
+        {
+            await dockerClient.ConfigCreate(new Body6
+            {
+                Name = command.Name,
+                Data = Convert.ToBase64String(command.Data),
+                Labels = command.Labels.ToDictionary()
+            }, cancellationToken);
+        }, cancellationToken);
+
+    public Task<Result> UpdateConfigLabelsAsync(UpdateSwarmConfigLabelsCommand command, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(async () =>
+        {
+            var current = await dockerClient.ConfigInspect(command.ConfigId, cancellationToken);
+            await dockerClient.ConfigUpdate(command.ConfigId, command.VersionIndex, new ConfigSpec
+            {
+                Name = current.Spec.Name,
+                Data = current.Spec.Data,
+                Templating = current.Spec.Templating,
+                Labels = command.Labels.ToDictionary()
+            }, cancellationToken);
+        }, cancellationToken);
+
+    public Task<Result> DeleteConfigAsync(string configId, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(() => dockerClient.ConfigDelete(configId, cancellationToken), cancellationToken);
 
     private static async Task<Result<T>> ExecuteAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)
         where T : class
@@ -182,6 +252,27 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         catch (Exception exception)
         {
             return Result.Failure<T>(new InternalServerError(exception.Message));
+        }
+    }
+
+    private static async Task<Result> ExecuteMutationAsync(Func<Task> operation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await operation();
+            return Result.Success();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (ApiException exception)
+        {
+            return exception.ToError();
+        }
+        catch (Exception exception)
+        {
+            return Result.Failure(new InternalServerError(exception.Message));
         }
     }
 
