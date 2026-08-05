@@ -48,6 +48,18 @@ public sealed class SwarmSerializationTests
     }
 
     [Fact]
+    public void DockerSerializer_ShouldDeserializeSwarmNodes()
+    {
+        const string nodesJson = """[{"ID":"node-1","Description":{"Hostname":"worker-1"}}]""";
+
+        var nodes = JsonSerializer.Deserialize<ICollection<Node>>(nodesJson, SDKContext.JsonSerializerOptions);
+
+        var node = Assert.Single(nodes!);
+        Assert.Equal("node-1", node.ID);
+        Assert.Equal("worker-1", node.Description.Hostname);
+    }
+
+    [Fact]
     public async Task DockerClient_ShouldReadSwarmLogsAsStreamWithoutJsonMetadata()
     {
         using var httpClient = new HttpClient(new StaticResponseHandler("service output\n"))
