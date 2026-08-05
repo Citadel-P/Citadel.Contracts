@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Hosting.Common.ErrorTypes;
 using Hosting.DockerClient.Extensions;
@@ -18,8 +19,10 @@ public interface ISwarmService
     Task<Result<SwarmNodeResult>> InspectNodeAsync(string nodeId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmServiceResult>>> ListServicesAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmServiceResult>> InspectServiceAsync(string serviceId, CancellationToken cancellationToken);
+    Task<Result<SwarmLogsResult>> GetServiceLogsAsync(string serviceId, int tail, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmTaskResult>> InspectTaskAsync(string taskId, CancellationToken cancellationToken);
+    Task<Result<SwarmLogsResult>> GetTaskLogsAsync(string taskId, int tail, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmNetworkResult>>> ListNetworksAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmNetworkResult>> InspectNetworkAsync(string networkId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmSecretResult>>> ListSecretsAsync(int maxItems, CancellationToken cancellationToken);
@@ -28,9 +31,11 @@ public interface ISwarmService
     Task<Result<SwarmConfigResult>> InspectConfigAsync(string configId, CancellationToken cancellationToken);
 }
 
-internal sealed class SwarmService(IDockerClient dockerClient) : ISwarmService
+internal sealed class SwarmService(IDockerClient dockerClient, IStreamService streamService) : ISwarmService
 {
     private const int MaximumListSize = 500;
+    private const int MaximumLogLines = 200;
+    private const int MaximumLogBytes = 1024 * 1024;
     private const string EmptyFiltersJson = "{}";
     private static readonly string SwarmNetworkFiltersJson = JsonSerializer.Serialize(
         new Dictionary<string, List<string>>(StringComparer.Ordinal) { ["scope"] = ["swarm"] },
@@ -83,6 +88,23 @@ internal sealed class SwarmService(IDockerClient dockerClient) : ISwarmService
             };
         }, cancellationToken);
 
+    public Task<Result<SwarmLogsResult>> GetServiceLogsAsync(
+        string serviceId,
+        int tail,
+        CancellationToken cancellationToken) =>
+        ReadLogsAsync(
+            () => dockerClient.ServiceLogs(
+                serviceId,
+                details: false,
+                follow: false,
+                stdout: true,
+                stderr: true,
+                since: 0,
+                timestamps: true,
+                tail: NormalizeLogLines(tail).ToString(CultureInfo.InvariantCulture),
+                cancellationToken),
+            cancellationToken);
+
     public Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapTasks(await dockerClient.TaskList(
             ActiveTaskFilters(),
@@ -90,6 +112,23 @@ internal sealed class SwarmService(IDockerClient dockerClient) : ISwarmService
 
     public Task<Result<SwarmTaskResult>> InspectTaskAsync(string taskId, CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapTask(await dockerClient.TaskInspect(taskId, cancellationToken)), cancellationToken);
+
+    public Task<Result<SwarmLogsResult>> GetTaskLogsAsync(
+        string taskId,
+        int tail,
+        CancellationToken cancellationToken) =>
+        ReadLogsAsync(
+            () => dockerClient.TaskLogs(
+                taskId,
+                details: false,
+                follow: false,
+                stdout: true,
+                stderr: true,
+                since: 0,
+                timestamps: true,
+                tail: NormalizeLogLines(tail).ToString(CultureInfo.InvariantCulture),
+                cancellationToken),
+            cancellationToken);
 
     public Task<Result<IReadOnlyList<SwarmNetworkResult>>> ListNetworksAsync(int maxItems, CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapNetworks(await dockerClient.NetworkList(
@@ -143,6 +182,36 @@ internal sealed class SwarmService(IDockerClient dockerClient) : ISwarmService
         catch (Exception exception)
         {
             return Result.Failure<T>(new InternalServerError(exception.Message));
+        }
+    }
+
+    private async Task<Result<SwarmLogsResult>> ReadLogsAsync(
+        Func<Task<Stream>> openStream,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var read = await streamService.ReadStreamForBytesAsync(
+                openStream(),
+                MaximumLogBytes,
+                cancellationToken);
+            var lines = new string[read.Chunks.Count];
+            for (var index = 0; index < read.Chunks.Count; index++)
+                lines[index] = Encoding.UTF8.GetString(read.Chunks[index].Span);
+
+            return Result.Success(new SwarmLogsResult(lines, read.Truncated));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (ApiException exception)
+        {
+            return exception.ToError<SwarmLogsResult>();
+        }
+        catch (Exception exception)
+        {
+            return Result.Failure<SwarmLogsResult>(new InternalServerError(exception.Message));
         }
     }
 
@@ -296,7 +365,8 @@ internal sealed class SwarmService(IDockerClient dockerClient) : ISwarmService
             MapPorts(task.Status?.PortStatus?.Ports),
             ParseTimestamp(task.Status?.Timestamp),
             ParseTimestamp(task.CreatedAt),
-            ParseTimestamp(task.UpdatedAt));
+            ParseTimestamp(task.UpdatedAt),
+            CleanMessage(task.Status?.ContainerStatus?.ContainerID));
 
     private static IReadOnlyList<SwarmNetworkResult> MapNetworks(ICollection<Network> networks, int maxItems)
     {
@@ -421,6 +491,8 @@ internal sealed class SwarmService(IDockerClient dockerClient) : ISwarmService
 
     private static int NormalizeLimit(int requested) =>
         requested <= 0 ? MaximumListSize : Math.Min(requested, MaximumListSize);
+
+    private static int NormalizeLogLines(int requested) => Math.Clamp(requested, 1, MaximumLogLines);
 
     private static int ToCount(ulong? count) => count is null ? 0 : checked((int)count.Value);
     private static ulong? ToUnsigned(long? count) => count is null or < 0 ? null : checked((ulong)count.Value);

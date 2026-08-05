@@ -9,8 +9,10 @@ service SwarmService {
   rpc InspectNode (InspectSwarmNodeRequest) returns (SwarmNodeMessage);
   rpc ListServices (ListSwarmServicesRequest) returns (ListSwarmServicesResponse);
   rpc InspectService (InspectSwarmServiceRequest) returns (SwarmServiceMessage);
+  rpc GetServiceLogs (SwarmLogsRequest) returns (SwarmLogsResponse);
   rpc ListTasks (ListSwarmTasksRequest) returns (ListSwarmTasksResponse);
   rpc InspectTask (InspectSwarmTaskRequest) returns (SwarmTaskMessage);
+  rpc GetTaskLogs (SwarmLogsRequest) returns (SwarmLogsResponse);
   rpc ListNetworks (ListSwarmNetworksRequest) returns (ListSwarmNetworksResponse);
   rpc InspectNetwork (InspectSwarmNetworkRequest) returns (SwarmNetworkMessage);
   rpc ListSecrets (ListSwarmSecretsRequest) returns (ListSwarmSecretsResponse);
@@ -56,6 +58,14 @@ message SwarmNodeMessage {
 message ListSwarmServicesRequest { int32 maxItems = 1; }
 message ListSwarmServicesResponse { repeated SwarmServiceMessage services = 1; }
 message InspectSwarmServiceRequest { string serviceId = 1; }
+message SwarmLogsRequest {
+  string resourceId = 1;
+  int32 tail = 2;
+}
+message SwarmLogsResponse {
+  repeated string lines = 1;
+  bool truncated = 2;
+}
 message SwarmServiceMessage {
   string id = 1;
   uint64 versionIndex = 2;
@@ -94,6 +104,7 @@ message SwarmTaskMessage {
   google.protobuf.Timestamp statusTimestamp = 13;
   google.protobuf.Timestamp createdAt = 14;
   google.protobuf.Timestamp updatedAt = 15;
+  string containerId = 16;
 }
 
 message ListSwarmNetworksRequest { int32 maxItems = 1; }

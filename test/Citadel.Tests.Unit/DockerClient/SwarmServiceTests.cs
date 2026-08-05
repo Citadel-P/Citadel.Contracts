@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Buffers.Binary;
 using Hosting.DockerClient;
 using Hosting.DockerClient.Serializer;
 using Hosting.DockerClient.Services;
@@ -48,7 +49,7 @@ public sealed class SwarmServiceTests
             .Setup(client => client.TaskList(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(tasks);
 
-        var result = await new SwarmService(dockerClient.Object)
+        var result = await CreateService(dockerClient.Object)
             .ListNodesAsync(500, includeTaskCounts: true, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess(out var mapped, out var error), error?.Message);
@@ -83,7 +84,7 @@ public sealed class SwarmServiceTests
             .Setup(client => client.TaskList(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("task snapshot failed"));
 
-        var result = await new SwarmService(dockerClient.Object)
+        var result = await CreateService(dockerClient.Object)
             .ListNodesAsync(500, includeTaskCounts: true, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsFailure());
@@ -104,7 +105,7 @@ public sealed class SwarmServiceTests
             .Setup(client => client.NodeList("{}", It.IsAny<CancellationToken>()))
             .ReturnsAsync(nodes);
 
-        var result = await new SwarmService(dockerClient.Object)
+        var result = await CreateService(dockerClient.Object)
             .ListNodesAsync(5, includeTaskCounts: false, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess(out var mapped, out var error), error?.Message);
@@ -142,7 +143,7 @@ public sealed class SwarmServiceTests
             .Setup(client => client.TaskList(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(tasks);
 
-        var result = await new SwarmService(dockerClient.Object)
+        var result = await CreateService(dockerClient.Object)
             .InspectServiceAsync("service-1", TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess(out var mapped, out var error), error?.Message);
@@ -152,6 +153,32 @@ public sealed class SwarmServiceTests
         dockerClient.Verify(client => client.TaskList(
             It.Is<string>(filters => filters.Contains("service-1", StringComparison.Ordinal)),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task InspectTaskAsync_ShouldIncludeTheRuntimeContainerId()
+    {
+        const string taskJson = """
+            {
+              "ID":"task-1",
+              "NodeID":"node-1",
+              "Status":{
+                "State":"running",
+                "ContainerStatus":{"ContainerID":"container-1","PID":42,"ExitCode":0}
+              }
+            }
+            """;
+        var task = JsonSerializer.Deserialize<Task1>(taskJson, SDKContext.JsonSerializerOptions)!;
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.TaskInspect("task-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(task);
+
+        var result = await CreateService(dockerClient.Object)
+            .InspectTaskAsync("task-1", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess(out var mapped, out var error), error?.Message);
+        Assert.Equal("container-1", mapped.ContainerId);
     }
 
     [Fact]
@@ -166,7 +193,7 @@ public sealed class SwarmServiceTests
             .Setup(client => client.SecretList("{}", It.IsAny<CancellationToken>()))
             .ReturnsAsync(secrets);
 
-        var result = await new SwarmService(dockerClient.Object)
+        var result = await CreateService(dockerClient.Object)
             .ListSecretsAsync(500, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess(out var mapped, out var error), error?.Message);
@@ -175,4 +202,116 @@ public sealed class SwarmServiceTests
         Assert.Equal("ops", secret.Labels["team"]);
         Assert.Null(typeof(Hosting.DockerClient.Models.Swarm.SwarmSecretResult).GetProperty("Data"));
     }
+
+    [Fact]
+    public async Task GetServiceLogsAsync_ShouldClampTailAndDisposeStream()
+    {
+        var stream = new MemoryStream("first\nsecond\n"u8.ToArray());
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ServiceLogs(
+                "service-1", false, false, true, true, 0, true, "200",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stream);
+
+        var result = await CreateService(dockerClient.Object)
+            .GetServiceLogsAsync("service-1", 500, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess(out var logs, out var error), error?.Message);
+        Assert.Equal(["first", "second"], logs.Lines);
+        Assert.False(logs.Truncated);
+        Assert.False(stream.CanRead);
+    }
+
+    [Fact]
+    public async Task GetTaskLogsAsync_ShouldUseTaskEndpointAndPropagateCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.TaskLogs(
+                "task-1", false, false, true, true, 0, true, "10",
+                cancellation.Token))
+            .ThrowsAsync(new OperationCanceledException(cancellation.Token));
+
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => CreateService(dockerClient.Object)
+            .GetTaskLogsAsync("task-1", 10, cancellation.Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetServiceLogsAsync_ShouldBoundOversizedRawAndFramedPayloads(bool framed)
+    {
+        const int maximumBytes = 1024 * 1024;
+        var payload = Enumerable.Repeat((byte)'x', maximumBytes + 4096).ToArray();
+        var body = framed ? Frame(payload) : payload;
+        var stream = new MemoryStream(body);
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ServiceLogs(
+                "service-1", false, false, true, true, 0, true, "200",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stream);
+
+        var result = await CreateService(dockerClient.Object)
+            .GetServiceLogsAsync("service-1", 200, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess(out var logs, out var error), error?.Message);
+        Assert.True(logs.Truncated);
+        Assert.Equal(maximumBytes, Assert.Single(logs.Lines).Length);
+        Assert.False(stream.CanRead);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetServiceLogsAsync_ShouldReportTruncatedWhitespacePayloads(bool framed)
+    {
+        const int maximumBytes = 1024 * 1024;
+        var payload = Enumerable.Repeat((byte)' ', maximumBytes + 1).ToArray();
+        var stream = new MemoryStream(framed ? Frame(payload) : payload);
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ServiceLogs(
+                "service-1", false, false, true, true, 0, true, "200",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stream);
+
+        var result = await CreateService(dockerClient.Object)
+            .GetServiceLogsAsync("service-1", 200, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess(out var logs, out var error), error?.Message);
+        Assert.Empty(logs.Lines);
+        Assert.True(logs.Truncated);
+        Assert.False(stream.CanRead);
+    }
+
+    [Fact]
+    public async Task ReadStreamForBytesAsync_ShouldCountEmptyLinesTowardRawInputLimit()
+    {
+        var stream = new MemoryStream("\n\n\n\nhidden\n"u8.ToArray());
+        var read = await new StreamService().ReadStreamForBytesAsync(
+            Task.FromResult<Stream>(stream),
+            4,
+            TestContext.Current.CancellationToken);
+
+        Assert.Empty(read.Chunks);
+        Assert.True(read.Truncated);
+        Assert.False(stream.CanRead);
+    }
+
+    private static byte[] Frame(byte[] payload)
+    {
+        var framed = new byte[payload.Length + 8];
+        framed[0] = 1;
+        BinaryPrimitives.WriteInt32BigEndian(framed.AsSpan(4, 4), payload.Length);
+        payload.CopyTo(framed, 8);
+        return framed;
+    }
+
+    private static SwarmService CreateService(IDockerClient dockerClient) =>
+        new(dockerClient, new StreamService());
 }

@@ -15,4 +15,5 @@ public sealed record SwarmTaskResult(
     IReadOnlyList<string> Ports,
     DateTimeOffset? StatusTimestamp,
     DateTimeOffset? CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    string? ContainerId = null);
