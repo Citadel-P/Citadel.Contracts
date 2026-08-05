@@ -161,7 +161,9 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapSecret(await dockerClient.SecretInspect(secretId, cancellationToken)), cancellationToken);
 
-    public Task<Result> CreateSecretAsync(CreateSwarmSecretCommand command, CancellationToken cancellationToken) =>
+    public Task<Result> CreateSecretAsync(
+        CreateSwarmSecretCommand command,
+        CancellationToken cancellationToken) =>
         ExecuteMutationAsync(async () =>
         {
             await dockerClient.SecretCreate(new Body5
@@ -172,7 +174,9 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             }, cancellationToken);
         }, cancellationToken);
 
-    public Task<Result> UpdateSecretLabelsAsync(UpdateSwarmSecretLabelsCommand command, CancellationToken cancellationToken) =>
+    public Task<Result> UpdateSecretLabelsAsync(
+        UpdateSwarmSecretLabelsCommand command,
+        CancellationToken cancellationToken) =>
         ExecuteMutationAsync(async () =>
         {
             var current = await dockerClient.SecretInspect(command.SecretId, cancellationToken);
@@ -207,7 +211,9 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             return Convert.FromBase64String(config.Spec?.Data ?? string.Empty);
         }, cancellationToken);
 
-    public Task<Result> CreateConfigAsync(CreateSwarmConfigCommand command, CancellationToken cancellationToken) =>
+    public Task<Result> CreateConfigAsync(
+        CreateSwarmConfigCommand command,
+        CancellationToken cancellationToken) =>
         ExecuteMutationAsync(async () =>
         {
             await dockerClient.ConfigCreate(new Body6
@@ -218,7 +224,9 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             }, cancellationToken);
         }, cancellationToken);
 
-    public Task<Result> UpdateConfigLabelsAsync(UpdateSwarmConfigLabelsCommand command, CancellationToken cancellationToken) =>
+    public Task<Result> UpdateConfigLabelsAsync(
+        UpdateSwarmConfigLabelsCommand command,
+        CancellationToken cancellationToken) =>
         ExecuteMutationAsync(async () =>
         {
             var current = await dockerClient.ConfigInspect(command.ConfigId, cancellationToken);

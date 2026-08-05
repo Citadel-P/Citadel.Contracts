@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Buffers.Binary;
+using System.Text;
 using Hosting.DockerClient;
 using Hosting.DockerClient.Serializer;
 using Hosting.DockerClient.Services;
+using Hosting.DockerClient.Models.Swarm;
 using Moq;
 
 namespace Tests.Unit.DockerClient;
@@ -201,6 +203,115 @@ public sealed class SwarmServiceTests
         Assert.Equal("db-password", secret.Name);
         Assert.Equal("ops", secret.Labels["team"]);
         Assert.Null(typeof(Hosting.DockerClient.Models.Swarm.SwarmSecretResult).GetProperty("Data"));
+    }
+
+    [Fact]
+    public async Task CreateSecretAsync_ShouldEncodeDataWithoutInspectingAfterMutation()
+    {
+        Body5? sent = null;
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.SecretCreate(It.IsAny<Body5>(), It.IsAny<CancellationToken>()))
+            .Callback<Body5, CancellationToken>((body, _) => sent = body)
+            .ReturnsAsync(new IDResponse { Id = "secret-created" });
+        var result = await CreateService(dockerClient.Object).CreateSecretAsync(
+            new CreateSwarmSecretCommand("database-password", "sensitive"u8.ToArray(), new Dictionary<string, string> { ["team"] = "ops" }),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess());
+        Assert.NotNull(sent);
+        Assert.Equal(Convert.ToBase64String("sensitive"u8), sent.Data);
+        Assert.Equal("ops", sent.Labels["team"]);
+        Assert.Null(typeof(Hosting.DockerClient.Models.Swarm.SwarmSecretResult).GetProperty("Data"));
+        dockerClient.Verify(client => client.SecretInspect(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateSecretLabelsAsync_ShouldPreserveImmutableSpecAndUseRequestedVersion()
+    {
+        const string secretId = "secret-1";
+        SecretSpec? sent = null;
+        var current = new Secret
+        {
+            ID = secretId,
+            Version = new ObjectVersion { Index = 7 },
+            Spec = new SecretSpec
+            {
+                Name = "database-password",
+                Driver = new Driver { Name = "vault" },
+                Templating = new Driver { Name = "golang" },
+                Labels = new Dictionary<string, string> { ["old"] = "value" }
+            }
+        };
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.SecretInspect(secretId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+        dockerClient
+            .Setup(client => client.SecretUpdate(secretId, 7, It.IsAny<SecretSpec>(), It.IsAny<CancellationToken>()))
+            .Callback<string, long, SecretSpec, CancellationToken>((_, _, spec, _) => sent = spec)
+            .Returns(Task.CompletedTask);
+
+        var result = await CreateService(dockerClient.Object).UpdateSecretLabelsAsync(
+            new UpdateSwarmSecretLabelsCommand(secretId, 7, new Dictionary<string, string> { ["team"] = "platform" }),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess());
+        Assert.NotNull(sent);
+        Assert.Equal(current.Spec.Name, sent.Name);
+        Assert.Equal(current.Spec.Driver, sent.Driver);
+        Assert.Equal(current.Spec.Templating, sent.Templating);
+        Assert.Equal("platform", sent.Labels["team"]);
+        dockerClient.Verify(client => client.SecretInspect(secretId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAndDeleteConfigAsync_ShouldSendDataOnceAndDeleteTheCreatedId()
+    {
+        Body6? sent = null;
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ConfigCreate(It.IsAny<Body6>(), It.IsAny<CancellationToken>()))
+            .Callback<Body6, CancellationToken>((body, _) => sent = body)
+            .ReturnsAsync(new IDResponse { Id = "config-created" });
+        dockerClient
+            .Setup(client => client.ConfigDelete("config-created", It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = CreateService(dockerClient.Object);
+        var created = await service.CreateConfigAsync(
+            new CreateSwarmConfigCommand("application-config", "setting=true"u8.ToArray(), new Dictionary<string, string>()),
+            TestContext.Current.CancellationToken);
+        var deleted = await service.DeleteConfigAsync("config-created", TestContext.Current.CancellationToken);
+
+        Assert.True(created.IsSuccess());
+        Assert.NotNull(sent);
+        Assert.Equal(Convert.ToBase64String("setting=true"u8), sent.Data);
+        Assert.True(deleted.IsSuccess());
+        dockerClient.Verify(client => client.ConfigInspect(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        dockerClient.Verify(client => client.ConfigDelete("config-created", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetConfigDataAsync_ShouldDecodeTheInspectedConfigPayload()
+    {
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ConfigInspect("config-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Config
+            {
+                ID = "config-1",
+                Spec = new ConfigSpec { Data = Convert.ToBase64String("setting=true\n"u8) }
+            });
+
+        var result = await CreateService(dockerClient.Object)
+            .GetConfigDataAsync("config-1", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess(out var data, out var error), error?.Message);
+        Assert.Equal("setting=true\n", Encoding.UTF8.GetString(data));
+        dockerClient.Verify(
+            client => client.ConfigInspect("config-1", It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
