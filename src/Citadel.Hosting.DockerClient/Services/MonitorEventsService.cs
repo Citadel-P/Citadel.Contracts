@@ -152,8 +152,11 @@ internal class MonitorEventsService(
             container = ContainerMappers.Map(summary);
         }
 
-        // Fallback if list fails
-        container ??= new ContainerResult(Id: @event.Actor.ID, ContainerStat: containerStat);
+        // Event attributes preserve Swarm ownership even if the container list races with removal.
+        container = (container ?? new ContainerResult(Id: @event.Actor.ID, ContainerStat: containerStat)) with
+        {
+            IsSwarmTask = container?.IsSwarmTask == true || ContainerMappers.IsSwarmTask(@event.Actor?.Attributes)
+        };
 
         return new DaemonContainerResult
         {

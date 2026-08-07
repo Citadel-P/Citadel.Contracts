@@ -12,6 +12,7 @@ service SwarmService {
   rpc InspectService (InspectSwarmServiceRequest) returns (SwarmServiceMessage);
   rpc CreateService (CreateManagedSwarmServiceRequest) returns (SwarmServiceMutationResponse);
   rpc UpdateService (UpdateManagedSwarmServiceRequest) returns (SwarmServiceMutationResponse);
+  rpc RestartService (RestartSwarmServiceRequest) returns (google.protobuf.Empty);
   rpc DeleteService (DeleteManagedSwarmServiceRequest) returns (google.protobuf.Empty);
   rpc GetServiceLogs (SwarmLogsRequest) returns (SwarmLogsResponse);
   rpc ListTasks (ListSwarmTasksRequest) returns (ListSwarmTasksResponse);
@@ -96,6 +97,8 @@ message SwarmServiceMessage {
   google.protobuf.Timestamp updatedAt = 16;
   string runtimeHash = 17;
   int64 forceUpdate = 18;
+  SwarmServiceMutationSpecMessage definition = 19;
+  repeated string adoptionWarnings = 20;
 }
 
 message SwarmServiceMutationSpecMessage {
@@ -182,6 +185,7 @@ message UpdateManagedSwarmServiceRequest {
 }
 
 message DeleteManagedSwarmServiceRequest { string operationId = 1; string serviceId = 2; }
+message RestartSwarmServiceRequest { string serviceId = 1; }
 message SwarmServiceMutationResponse { string serviceId = 1; repeated string warnings = 2; }
 
 message ListSwarmTasksRequest { int32 maxItems = 1; }

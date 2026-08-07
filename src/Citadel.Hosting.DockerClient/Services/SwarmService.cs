@@ -26,6 +26,7 @@ public interface ISwarmService
     Task<Result<SwarmServiceMutationResult>> UpdateServiceAsync(
         UpdateSwarmServiceCommand command,
         CancellationToken cancellationToken);
+    Task<Result> RestartServiceAsync(string serviceId, CancellationToken cancellationToken);
     Task<Result> DeleteServiceAsync(DeleteSwarmServiceCommand command, CancellationToken cancellationToken);
     Task<Result<SwarmLogsResult>> GetServiceLogsAsync(string serviceId, int tail, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken);
@@ -95,7 +96,7 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             var serviceTask = dockerClient.ServiceInspect(serviceId, insertDefaults: false, cancellationToken);
             var tasksTask = dockerClient.TaskList(ActiveTaskFilters(serviceId: serviceId), cancellationToken);
             await Task.WhenAll(serviceTask, tasksTask);
-            var service = MapService(await serviceTask);
+            var service = MapService(await serviceTask, includeDefinition: true);
             var counts = CountServiceTasks(await tasksTask, serviceId);
             return service with
             {
@@ -145,6 +146,40 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         DeleteSwarmServiceCommand command,
         CancellationToken cancellationToken) =>
         ExecuteMutationAsync(() => dockerClient.ServiceDelete(command.ServiceId, cancellationToken), cancellationToken);
+
+    public Task<Result> RestartServiceAsync(string serviceId, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(async () =>
+        {
+            var current = await dockerClient.ServiceInspect(
+                serviceId,
+                insertDefaults: false,
+                cancellationToken);
+            if (current.Spec is null)
+                throw new InvalidDataException($"Docker Service '{serviceId}' has no specification.");
+            if (current.Version is null)
+                throw new InvalidDataException($"Docker Service '{serviceId}' has no version.");
+
+            var taskTemplate = current.Spec.TaskTemplate ?? new TaskSpec();
+            taskTemplate.ForceUpdate = checked((taskTemplate.ForceUpdate ?? 0) + 1);
+            await dockerClient.ServiceUpdate(
+                serviceId,
+                checked((int)current.Version.Index),
+                RegistryAuthFrom.Spec,
+                rollback: string.Empty,
+                new Body4
+                {
+                    Name = current.Spec.Name,
+                    Labels = current.Spec.Labels,
+                    TaskTemplate = taskTemplate,
+                    Mode = current.Spec.Mode,
+                    UpdateConfig = current.Spec.UpdateConfig,
+                    RollbackConfig = current.Spec.RollbackConfig,
+                    Networks = current.Spec.Networks,
+                    EndpointSpec = current.Spec.EndpointSpec
+                },
+                x_Registry_Auth: string.Empty,
+                cancellationToken);
+        }, cancellationToken);
 
     public Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapTasks(await dockerClient.TaskList(
@@ -459,11 +494,11 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             left.Spec?.Name, right.Spec?.Name, StringComparison.OrdinalIgnoreCase));
         var results = new SwarmServiceResult[Math.Min(ordered.Length, NormalizeLimit(maxItems))];
         for (var index = 0; index < results.Length; index++)
-            results[index] = MapService(ordered[index]);
+            results[index] = MapService(ordered[index], includeDefinition: false);
         return results;
     }
 
-    private static SwarmServiceResult MapService(Service service)
+    private static SwarmServiceResult MapService(Service service, bool includeDefinition)
     {
         var spec = service.Spec;
         var taskTemplate = spec?.TaskTemplate;
@@ -487,7 +522,96 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             ParseTimestamp(service.CreatedAt),
             ParseTimestamp(service.UpdatedAt),
             MapRuntimeHash(spec),
-            taskTemplate?.ForceUpdate ?? 0);
+            taskTemplate?.ForceUpdate ?? 0,
+            includeDefinition ? MapDefinition(spec) : null,
+            includeDefinition ? GetAdoptionWarnings(spec) : null);
+    }
+
+    private static SwarmServiceMutationSpec? MapDefinition(ServiceSpec? spec)
+    {
+        var task = spec?.TaskTemplate;
+        var container = task?.ContainerSpec;
+        if (spec is null || task is null || container is null)
+            return null;
+
+        var resources = task.Resources;
+        var restart = task.RestartPolicy;
+        var update = spec.UpdateConfig;
+        var networks = task.Networks ?? spec.Networks;
+        return new SwarmServiceMutationSpec(
+            container.Image ?? string.Empty,
+            spec.Mode?.Global is not null ? "Global" : "Replicated",
+            spec.Mode?.Replicated?.Replicas is null
+                ? null
+                : checked((int)spec.Mode.Replicated.Replicas.Value),
+            container.Command?.ToArray() ?? [],
+            container.Args?.ToArray() ?? [],
+            container.Env?.ToArray() ?? [],
+            container.User,
+            container.Dir,
+            container.HealthCheck is null ? null : new SwarmHealthCheckSpec(
+                container.HealthCheck.Test?.ToArray() ?? [],
+                container.HealthCheck.Interval,
+                container.HealthCheck.Timeout,
+                container.HealthCheck.Retries,
+                container.HealthCheck.StartPeriod),
+            container.StopGracePeriod,
+            spec.EndpointSpec?.Ports?.Select(static port => new SwarmPortSpec(
+                checked((int)(port.TargetPort ?? 0)),
+                port.PublishedPort is null ? null : checked((int)port.PublishedPort.Value),
+                port.Protocol?.ToString().ToLowerInvariant() ?? "tcp",
+                port.PublishMode?.ToString() ?? "Ingress")).ToArray() ?? [],
+            MapTargets(networks, static value => value.Target),
+            container.Mounts?.Select(static mount => new SwarmMountSpec(
+                mount.Type?.ToString() ?? "Volume",
+                mount.Source ?? string.Empty,
+                mount.Target ?? string.Empty,
+                mount.ReadOnly ?? false)).ToArray() ?? [],
+            container.Secrets?.Select(static secret => new SwarmSecretReferenceSpec(
+                secret.SecretID ?? string.Empty,
+                secret.SecretName ?? string.Empty,
+                secret.File?.Name ?? secret.SecretName ?? string.Empty)).ToArray() ?? [],
+            container.Configs?.Select(static config => new SwarmConfigReferenceSpec(
+                config.ConfigID ?? string.Empty,
+                config.ConfigName ?? string.Empty,
+                config.File?.Name ?? config.ConfigName ?? string.Empty)).ToArray() ?? [],
+            resources is null ? null : new SwarmResourceSpec(
+                resources.Limits?.NanoCPUs,
+                resources.Limits?.MemoryBytes,
+                resources.Reservations?.NanoCPUs,
+                resources.Reservations?.MemoryBytes),
+            task.Placement?.Constraints?.ToArray() ?? [],
+            restart is null ? null : new SwarmRestartPolicySpec(
+                restart.Condition?.ToString() ?? "Any",
+                restart.Delay,
+                restart.MaxAttempts is null ? null : checked((int)restart.MaxAttempts.Value),
+                restart.Window),
+            update is null ? null : new SwarmUpdatePolicySpec(
+                update.Parallelism is null ? 1 : checked((int)update.Parallelism.Value),
+                update.Delay,
+                update.Order?.ToString() ?? "StopFirst",
+                update.FailureAction?.ToString() ?? "Pause"),
+            checked((int)(task.ForceUpdate ?? 0)));
+    }
+
+    private static IReadOnlyList<string> GetAdoptionWarnings(ServiceSpec? spec)
+    {
+        if (spec is null)
+            return ["Docker did not return a Service definition."];
+
+        var warnings = new List<string>();
+        if (spec.Labels?.Keys.Any(static key =>
+                !key.StartsWith("com.docker.", StringComparison.Ordinal)
+                && !key.StartsWith("com.citadel.", StringComparison.Ordinal)) == true)
+            warnings.Add("Custom Service labels are not represented by managed Services.");
+        if (spec.RollbackConfig is not null)
+            warnings.Add("Custom rollback settings are not represented by managed Services.");
+        if (spec.EndpointSpec?.Mode is not null
+            && spec.EndpointSpec.Mode != EndpointSpecMode.Vip)
+            warnings.Add("DNS round-robin endpoint mode is not represented by managed Services.");
+        if (spec.TaskTemplate?.LogDriver is not null)
+            warnings.Add("Custom log driver settings are not represented by managed Services.");
+        return warnings;
     }
 
     private static string MapRuntimeHash(ServiceSpec? spec)

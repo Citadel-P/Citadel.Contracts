@@ -14,7 +14,8 @@ public sealed record ContainerResult (
     Guid? StackId = null,
     bool IsSystem = false,
     string? SystemRole = null,
-    bool HasCitadelOwnershipLabels = false);
+    bool HasCitadelOwnershipLabels = false,
+    bool IsSwarmTask = false);
 
 public record struct ContainerStatResult (
     double MemoryLimit,

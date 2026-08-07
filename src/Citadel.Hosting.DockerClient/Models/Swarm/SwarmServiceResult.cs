@@ -18,4 +18,6 @@ public sealed record SwarmServiceResult(
     DateTimeOffset? CreatedAt,
     DateTimeOffset? UpdatedAt,
     string RuntimeHash = "",
-    long ForceUpdate = 0);
+    long ForceUpdate = 0,
+    SwarmServiceMutationSpec? Definition = null,
+    IReadOnlyList<string>? AdoptionWarnings = null);
