@@ -152,6 +152,10 @@ public sealed class SwarmServiceTests
         Assert.Equal("web", mapped.Name);
         Assert.Equal(1, mapped.RunningTaskCount);
         Assert.Equal(2, mapped.DesiredTaskCount);
+        Assert.NotNull(mapped.Definition);
+        Assert.Equal("nginx:latest", mapped.Definition.Image);
+        Assert.Equal("Replicated", mapped.Definition.SchedulingMode);
+        Assert.Equal(3, mapped.Definition.Replicas);
         dockerClient.Verify(client => client.TaskList(
             It.Is<string>(filters => filters.Contains("service-1", StringComparison.Ordinal)),
             It.IsAny<CancellationToken>()), Times.Once);
