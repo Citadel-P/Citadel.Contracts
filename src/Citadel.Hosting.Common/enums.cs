@@ -26,6 +26,7 @@ public enum ResourceType
     Volume,
     Build,
     BuildAgentPool,
+    SwarmService,
 }
 
 public enum PermissionLevel

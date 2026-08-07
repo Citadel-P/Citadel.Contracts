@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Hosting.Common.ErrorTypes;
+using Hosting.Common;
 using Hosting.DockerClient.Extensions;
 using Hosting.DockerClient.Models.Swarm;
 using Hosting.DockerClient.Serializer;
@@ -19,6 +20,13 @@ public interface ISwarmService
     Task<Result<SwarmNodeResult>> InspectNodeAsync(string nodeId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmServiceResult>>> ListServicesAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmServiceResult>> InspectServiceAsync(string serviceId, CancellationToken cancellationToken);
+    Task<Result<SwarmServiceMutationResult>> CreateServiceAsync(
+        CreateSwarmServiceCommand command,
+        CancellationToken cancellationToken);
+    Task<Result<SwarmServiceMutationResult>> UpdateServiceAsync(
+        UpdateSwarmServiceCommand command,
+        CancellationToken cancellationToken);
+    Task<Result> DeleteServiceAsync(DeleteSwarmServiceCommand command, CancellationToken cancellationToken);
     Task<Result<SwarmLogsResult>> GetServiceLogsAsync(string serviceId, int tail, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmTaskResult>> InspectTaskAsync(string taskId, CancellationToken cancellationToken);
@@ -43,6 +51,7 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
     private const int MaximumListSize = 500;
     private const int MaximumLogLines = 200;
     private const int MaximumLogBytes = 1024 * 1024;
+    private const int ReadOnlyFileMode = 292; // 0444
     private const string EmptyFiltersJson = "{}";
     private static readonly string SwarmNetworkFiltersJson = JsonSerializer.Serialize(
         new Dictionary<string, List<string>>(StringComparer.Ordinal) { ["scope"] = ["swarm"] },
@@ -95,6 +104,48 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             };
         }, cancellationToken);
 
+    public Task<Result<SwarmServiceMutationResult>> CreateServiceAsync(
+        CreateSwarmServiceCommand command,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            var response = await dockerClient.ServiceCreate(
+                BuildCreateSpec(command.DockerName, command.Spec, command.Labels),
+                command.RegistryAuth ?? string.Empty,
+                cancellationToken);
+            return new SwarmServiceMutationResult(
+                response.ID,
+                CopyWarnings(response.Warnings));
+        }, cancellationToken);
+
+    public Task<Result<SwarmServiceMutationResult>> UpdateServiceAsync(
+        UpdateSwarmServiceCommand command,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            var current = await dockerClient.ServiceInspect(
+                command.ServiceId,
+                insertDefaults: false,
+                cancellationToken);
+            if (current.Spec is null)
+                throw new InvalidDataException($"Docker Service '{command.ServiceId}' has no specification.");
+
+            var response = await dockerClient.ServiceUpdate(
+                command.ServiceId,
+                checked((int)command.VersionIndex),
+                RegistryAuthFrom.Spec,
+                rollback: string.Empty,
+                OverlayUpdateSpec(current.Spec, command.Spec, command.Labels),
+                command.RegistryAuth ?? string.Empty,
+                cancellationToken);
+            return new SwarmServiceMutationResult(null, CopyWarnings(response.Warnings));
+        }, cancellationToken);
+
+    public Task<Result> DeleteServiceAsync(
+        DeleteSwarmServiceCommand command,
+        CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(() => dockerClient.ServiceDelete(command.ServiceId, cancellationToken), cancellationToken);
+
     public Task<Result<IReadOnlyList<SwarmTaskResult>>> ListTasksAsync(int maxItems, CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapTasks(await dockerClient.TaskList(
             ActiveTaskFilters(),
@@ -110,7 +161,7 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         ReadLogsAsync(
             () => dockerClient.ServiceLogs(
                 serviceId,
-                details: false,
+                details: true,
                 follow: false,
                 stdout: true,
                 stderr: true,
@@ -434,7 +485,56 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             MapTargets(container?.Configs, static value => value.ConfigID),
             CopyLabels(spec?.Labels),
             ParseTimestamp(service.CreatedAt),
-            ParseTimestamp(service.UpdatedAt));
+            ParseTimestamp(service.UpdatedAt),
+            MapRuntimeHash(spec),
+            taskTemplate?.ForceUpdate ?? 0);
+    }
+
+    private static string MapRuntimeHash(ServiceSpec? spec)
+    {
+        var task = spec?.TaskTemplate;
+        var container = task?.ContainerSpec;
+        var resources = task?.Resources;
+        var restart = task?.RestartPolicy;
+        var update = spec?.UpdateConfig;
+        var networks = task?.Networks ?? spec?.Networks;
+        return SwarmServiceRuntimeStateHasher.Hash(new SwarmServiceRuntimeState(
+            container?.Image ?? string.Empty,
+            spec?.Mode?.Global is not null ? "global" : "replicated",
+            spec?.Mode?.Replicated?.Replicas,
+            container?.Command?.ToArray() ?? [],
+            container?.Args?.ToArray() ?? [],
+            container?.Env?.ToArray() ?? [],
+            container?.User,
+            container?.Dir,
+            container?.HealthCheck?.Test?.ToArray() ?? [],
+            container?.HealthCheck?.Interval,
+            container?.HealthCheck?.Timeout,
+            container?.HealthCheck?.Retries,
+            container?.HealthCheck?.StartPeriod,
+            container?.StopGracePeriod,
+            spec?.EndpointSpec?.Ports?.Select(static value =>
+                $"{value.TargetPort}/{value.PublishedPort}/{value.Protocol?.ToString().ToLowerInvariant()}/{value.PublishMode?.ToString().ToLowerInvariant()}").ToArray() ?? [],
+            MapTargets(networks, static value => value.Target),
+            container?.Mounts?.Select(static value =>
+                $"{value.Type?.ToString().ToLowerInvariant()}/{value.Source}/{value.Target}/{value.ReadOnly ?? false}").ToArray() ?? [],
+            container?.Secrets?.Select(static value =>
+                $"{value.SecretID}/{value.SecretName}/{value.File?.Name}").ToArray() ?? [],
+            container?.Configs?.Select(static value =>
+                $"{value.ConfigID}/{value.ConfigName}/{value.File?.Name}").ToArray() ?? [],
+            resources?.Limits?.NanoCPUs,
+            resources?.Limits?.MemoryBytes,
+            resources?.Reservations?.NanoCPUs,
+            resources?.Reservations?.MemoryBytes,
+            task?.Placement?.Constraints?.ToArray() ?? [],
+            restart?.Condition?.ToString(),
+            restart?.Delay,
+            restart?.MaxAttempts,
+            restart?.Window,
+            update?.Parallelism,
+            update?.Delay,
+            update?.Order?.ToString(),
+            update?.FailureAction?.ToString()));
     }
 
     private static IReadOnlyList<SwarmTaskResult> MapTasks(ICollection<Task1> tasks, int maxItems)
@@ -540,6 +640,185 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             ? new Dictionary<string, string>(labels, StringComparer.Ordinal)
             : new Dictionary<string, string>(StringComparer.Ordinal);
 
+    private static Body3 BuildCreateSpec(
+        string dockerName,
+        SwarmServiceMutationSpec spec,
+        IReadOnlyDictionary<string, string> labels) =>
+        new()
+        {
+            Name = dockerName,
+            Labels = labels.ToDictionary(StringComparer.Ordinal),
+            TaskTemplate = BuildTaskSpec(spec, current: null),
+            Mode = BuildMode(spec),
+            UpdateConfig = BuildUpdateConfig(spec.UpdatePolicy),
+            EndpointSpec = BuildEndpointSpec(spec.Ports),
+            Networks = []
+        };
+
+    private static Body4 OverlayUpdateSpec(
+        ServiceSpec current,
+        SwarmServiceMutationSpec desired,
+        IReadOnlyDictionary<string, string> labels)
+    {
+        var mergedLabels = current.Labels is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(current.Labels, StringComparer.Ordinal);
+        foreach (var key in mergedLabels.Keys.Where(static key => key.StartsWith("com.citadel.", StringComparison.Ordinal)).ToArray())
+            mergedLabels.Remove(key);
+        foreach (var (key, value) in labels)
+            mergedLabels[key] = value;
+
+        return new Body4
+        {
+            Name = current.Name,
+            Labels = mergedLabels,
+            TaskTemplate = BuildTaskSpec(desired, current.TaskTemplate),
+            Mode = BuildMode(desired),
+            UpdateConfig = BuildUpdateConfig(desired.UpdatePolicy),
+            RollbackConfig = current.RollbackConfig,
+            Networks = current.Networks,
+            EndpointSpec = BuildEndpointSpec(desired.Ports)
+        };
+    }
+
+    private static TaskSpec BuildTaskSpec(SwarmServiceMutationSpec desired, TaskSpec? current)
+    {
+        var task = current ?? new TaskSpec();
+        var container = task.ContainerSpec ?? new ContainerSpec();
+        container.Image = desired.Image;
+        container.Command = desired.Command.ToArray();
+        container.Args = desired.Arguments.ToArray();
+        container.Env = desired.Environment.ToArray();
+        container.User = desired.User;
+        container.Dir = desired.WorkingDirectory;
+        container.StopGracePeriod = desired.StopGracePeriodNanoseconds;
+        container.HealthCheck = desired.HealthCheck is null
+            ? null
+            : new HealthConfig
+            {
+                Test = desired.HealthCheck.Test.ToArray(),
+                Interval = desired.HealthCheck.IntervalNanoseconds,
+                Timeout = desired.HealthCheck.TimeoutNanoseconds,
+                Retries = desired.HealthCheck.Retries,
+                StartPeriod = desired.HealthCheck.StartPeriodNanoseconds
+            };
+        container.Mounts = desired.Mounts.Select(static mount => new Mount
+        {
+            Type = string.Equals(mount.Kind, "Bind", StringComparison.OrdinalIgnoreCase) ? MountType.Bind : MountType.Volume,
+            Source = mount.Source,
+            Target = mount.Target,
+            ReadOnly = mount.ReadOnly
+        }).ToArray();
+        container.Secrets = desired.Secrets.Select(static secret => new Secrets
+        {
+            SecretID = secret.Id,
+            SecretName = secret.Name,
+            File = new File
+            {
+                Name = secret.TargetName,
+                UID = "0",
+                GID = "0",
+                Mode = ReadOnlyFileMode
+            }
+        }).ToArray();
+        container.Configs = desired.Configs.Select(static config => new Configs
+        {
+            ConfigID = config.Id,
+            ConfigName = config.Name,
+            File = new File2
+            {
+                Name = config.TargetName,
+                UID = "0",
+                GID = "0",
+                Mode = ReadOnlyFileMode
+            }
+        }).ToArray();
+
+        task.ContainerSpec = container;
+        task.ForceUpdate = desired.ForceUpdate > 0
+            ? (current?.ForceUpdate ?? 0) + desired.ForceUpdate
+            : current?.ForceUpdate ?? 0;
+        task.Networks = desired.NetworkIds.Select(static id => new NetworkAttachmentConfig { Target = id }).ToArray();
+        task.Resources = desired.Resources is null
+            ? null
+            : new Resources2
+            {
+                Limits = new Limit
+                {
+                    NanoCPUs = desired.Resources.LimitNanoCpus,
+                    MemoryBytes = desired.Resources.LimitMemoryBytes
+                },
+                Reservations = new ResourceObject
+                {
+                    NanoCPUs = desired.Resources.ReservationNanoCpus,
+                    MemoryBytes = desired.Resources.ReservationMemoryBytes
+                }
+            };
+        task.Placement = desired.PlacementConstraints.Count == 0
+            ? null
+            : new Placement { Constraints = desired.PlacementConstraints.ToArray() };
+        task.RestartPolicy = desired.RestartPolicy is null
+            ? null
+            : new RestartPolicy2
+            {
+                Condition = desired.RestartPolicy.Condition.ToLowerInvariant() switch
+                {
+                    "none" => RestartPolicy2Condition.None,
+                    "onfailure" or "on-failure" => RestartPolicy2Condition.OnFailure,
+                    _ => RestartPolicy2Condition.Any
+                },
+                Delay = desired.RestartPolicy.DelayNanoseconds,
+                MaxAttempts = desired.RestartPolicy.MaximumAttempts,
+                Window = desired.RestartPolicy.WindowNanoseconds
+            };
+        return task;
+    }
+
+    private static Mode BuildMode(SwarmServiceMutationSpec spec) =>
+        string.Equals(spec.SchedulingMode, "Global", StringComparison.OrdinalIgnoreCase)
+            ? new Mode { Global = new object() }
+            : new Mode { Replicated = new Replicated { Replicas = spec.Replicas } };
+
+    private static UpdateConfig? BuildUpdateConfig(SwarmUpdatePolicySpec? policy) =>
+        policy is null
+            ? null
+            : new UpdateConfig
+            {
+                Parallelism = policy.Parallelism,
+                Delay = policy.DelayNanoseconds,
+                Order = string.Equals(policy.Order, "StartFirst", StringComparison.OrdinalIgnoreCase)
+                    ? UpdateConfigOrder.StartFirst
+                    : UpdateConfigOrder.StopFirst,
+                FailureAction = policy.FailureAction.ToLowerInvariant() switch
+                {
+                    "continue" => UpdateConfigFailureAction.Continue,
+                    "rollback" => UpdateConfigFailureAction.Rollback,
+                    _ => UpdateConfigFailureAction.Pause
+                }
+            };
+
+    private static EndpointSpec BuildEndpointSpec(IReadOnlyList<SwarmPortSpec> ports) => new()
+    {
+        Mode = EndpointSpecMode.Vip,
+        Ports = ports.Select(static port => new EndpointPortConfig
+        {
+            TargetPort = port.TargetPort,
+            PublishedPort = port.PublishedPort,
+            Protocol = port.Protocol.ToLowerInvariant() switch
+            {
+                "udp" => EndpointPortConfigProtocol.Udp,
+                "sctp" => EndpointPortConfigProtocol.Sctp,
+                _ => EndpointPortConfigProtocol.Tcp
+            },
+            PublishMode = string.Equals(port.PublishMode, "Host", StringComparison.OrdinalIgnoreCase)
+                ? EndpointPortConfigPublishMode.Host
+                : EndpointPortConfigPublishMode.Ingress
+        }).ToArray()
+    };
+
+    private static IReadOnlyList<string> CopyWarnings(ICollection<string>? warnings) =>
+        warnings is null || warnings.Count == 0 ? [] : warnings.ToArray();
+
     private static IReadOnlyList<string> MapTargets<T>(ICollection<T>? values, Func<T, string?> select)
     {
         if (values is null || values.Count == 0)
@@ -589,7 +868,9 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         versionIndex is null ? 0 : checked((long)versionIndex.Value);
 
     private static int NormalizeLimit(int requested) =>
-        requested <= 0 ? MaximumListSize : Math.Min(requested, MaximumListSize);
+        requested == int.MaxValue
+            ? int.MaxValue
+            : requested <= 0 ? MaximumListSize : Math.Min(requested, MaximumListSize);
 
     private static int NormalizeLogLines(int requested) => Math.Clamp(requested, 1, MaximumLogLines);
 

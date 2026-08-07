@@ -24,6 +24,11 @@ public static class PermissionMatrix
             (SpecificPermission.Logs, PermissionLevel.Read),
             (SpecificPermission.Terminal, PermissionLevel.Read),
             (SpecificPermission.Inspect, PermissionLevel.Read)),
+        [ResourceType.SwarmService] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Apply, PermissionLevel.Read),
+            (SpecificPermission.ResourceBindings, PermissionLevel.Read),
+            (SpecificPermission.Logs, PermissionLevel.Read),
+            (SpecificPermission.Inspect, PermissionLevel.Read)),
         [ResourceType.Stack] = PermissionCapabilitySet.Create(
             (SpecificPermission.Apply, PermissionLevel.Read),
             (SpecificPermission.ResourceBindings, PermissionLevel.Read),

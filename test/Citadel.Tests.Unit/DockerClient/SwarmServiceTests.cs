@@ -315,13 +315,138 @@ public sealed class SwarmServiceTests
     }
 
     [Fact]
+    public async Task CreateServiceAsync_ShouldSendCompleteTypedSpecAndReturnWarnings()
+    {
+        Body3? sent = null;
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ServiceCreate(
+                It.IsAny<Body3>(),
+                "registry-auth",
+                It.IsAny<CancellationToken>()))
+            .Callback<Body3, string, CancellationToken>((body, _, _) => sent = body)
+            .ReturnsAsync(new ServiceCreateResponse
+            {
+                ID = "service-created",
+                Warnings = ["worker is temporarily unavailable"]
+            });
+
+        var result = await CreateService(dockerClient.Object).CreateServiceAsync(
+            new CreateSwarmServiceCommand(
+                Guid.CreateVersion7(),
+                "managed-web",
+                CreateMutationSpec(),
+                new Dictionary<string, string>
+                {
+                    ["com.citadel.managed"] = "true",
+                    ["com.citadel.operation-id"] = "operation"
+                },
+                "registry-auth"),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess(out var created, out var error), error?.Message);
+        Assert.Equal("service-created", created.ServiceId);
+        Assert.Equal("worker is temporarily unavailable", Assert.Single(created.Warnings));
+        Assert.NotNull(sent);
+        Assert.Equal("managed-web", sent.Name);
+        Assert.Equal("registry.example/nginx@sha256:applied", sent.TaskTemplate.ContainerSpec.Image);
+        Assert.Equal(2L, sent.Mode.Replicated.Replicas);
+        Assert.Equal("network-1", Assert.Single(sent.TaskTemplate.Networks).Target);
+        var secretFile = Assert.Single(sent.TaskTemplate.ContainerSpec.Secrets).File;
+        Assert.Equal("/run/secrets/secret", secretFile.Name);
+        Assert.Equal("0", secretFile.UID);
+        Assert.Equal("0", secretFile.GID);
+        Assert.Equal(292, secretFile.Mode);
+        var configFile = Assert.Single(sent.TaskTemplate.ContainerSpec.Configs).File;
+        Assert.Equal("/etc/config", configFile.Name);
+        Assert.Equal("0", configFile.UID);
+        Assert.Equal("0", configFile.GID);
+        Assert.Equal(292, configFile.Mode);
+        Assert.Equal("true", sent.Labels["com.citadel.managed"]);
+    }
+
+    [Fact]
+    public async Task UpdateServiceAsync_ShouldOverlayOwnedFieldsAndPreserveUnsupportedFields()
+    {
+        Body4? sent = null;
+        var rollback = new RollbackConfig { Parallelism = 3 };
+        var logDriver = new LogDriver
+        {
+            Name = "syslog",
+            Options = new Dictionary<string, string> { ["tag"] = "preserve-me" }
+        };
+        var current = new Service
+        {
+            Spec = new ServiceSpec
+            {
+                Name = "runtime-name",
+                Labels = new Dictionary<string, string>
+                {
+                    ["custom"] = "preserved",
+                    ["com.citadel.operation-id"] = "old-operation"
+                },
+                TaskTemplate = new TaskSpec
+                {
+                    ContainerSpec = new ContainerSpec { Image = "old-image" },
+                    ForceUpdate = 4,
+                    LogDriver = logDriver
+                },
+                Mode = new Mode { Replicated = new Replicated { Replicas = 1 } },
+                RollbackConfig = rollback
+            }
+        };
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ServiceInspect("service-1", false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+        dockerClient
+            .Setup(client => client.ServiceUpdate(
+                "service-1",
+                7,
+                RegistryAuthFrom.Spec,
+                string.Empty,
+                It.IsAny<Body4>(),
+                "registry-auth",
+                It.IsAny<CancellationToken>()))
+            .Callback<string, int, RegistryAuthFrom?, string, Body4, string, CancellationToken>(
+                (_, _, _, _, body, _, _) => sent = body)
+            .ReturnsAsync(new ServiceUpdateResponse { Warnings = [] });
+
+        var result = await CreateService(dockerClient.Object).UpdateServiceAsync(
+            new UpdateSwarmServiceCommand(
+                Guid.CreateVersion7(),
+                "service-1",
+                7,
+                CreateMutationSpec(forceUpdate: 1),
+                new Dictionary<string, string>
+                {
+                    ["com.citadel.managed"] = "true",
+                    ["com.citadel.operation-id"] = "new-operation"
+                },
+                "registry-auth"),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess(out _, out var error), error?.Message);
+        Assert.NotNull(sent);
+        Assert.Same(rollback, sent.RollbackConfig);
+        Assert.Same(logDriver, sent.TaskTemplate.LogDriver);
+        Assert.Equal("preserved", sent.Labels["custom"]);
+        Assert.Equal("new-operation", sent.Labels["com.citadel.operation-id"]);
+        Assert.Equal(5, sent.TaskTemplate.ForceUpdate);
+        Assert.Equal("registry.example/nginx@sha256:applied", sent.TaskTemplate.ContainerSpec.Image);
+        dockerClient.Verify(client => client.ServiceUpdate(
+            "service-1", 7, RegistryAuthFrom.Spec, string.Empty,
+            It.IsAny<Body4>(), "registry-auth", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task GetServiceLogsAsync_ShouldClampTailAndDisposeStream()
     {
         var stream = new MemoryStream("first\nsecond\n"u8.ToArray());
         var dockerClient = new Mock<IDockerClient>();
         dockerClient
             .Setup(client => client.ServiceLogs(
-                "service-1", false, false, true, true, 0, true, "200",
+                "service-1", true, false, true, true, 0, true, "200",
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(stream);
 
@@ -363,7 +488,7 @@ public sealed class SwarmServiceTests
         var dockerClient = new Mock<IDockerClient>();
         dockerClient
             .Setup(client => client.ServiceLogs(
-                "service-1", false, false, true, true, 0, true, "200",
+                "service-1", true, false, true, true, 0, true, "200",
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(stream);
 
@@ -387,7 +512,7 @@ public sealed class SwarmServiceTests
         var dockerClient = new Mock<IDockerClient>();
         dockerClient
             .Setup(client => client.ServiceLogs(
-                "service-1", false, false, true, true, 0, true, "200",
+                "service-1", true, false, true, true, 0, true, "200",
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(stream);
 
@@ -422,6 +547,28 @@ public sealed class SwarmServiceTests
         payload.CopyTo(framed, 8);
         return framed;
     }
+
+    private static SwarmServiceMutationSpec CreateMutationSpec(int forceUpdate = 0) => new(
+        "registry.example/nginx@sha256:applied",
+        "Replicated",
+        2,
+        ["nginx"],
+        ["-g", "daemon off;"],
+        ["APP_ENV=test"],
+        "101",
+        "/srv/app",
+        new SwarmHealthCheckSpec(["CMD", "true"], 30_000_000_000, 5_000_000_000, 3, 1_000_000_000),
+        10_000_000_000,
+        [new SwarmPortSpec(80, 8080, "tcp", "Ingress")],
+        ["network-1"],
+        [new SwarmMountSpec("Volume", "data", "/data", false)],
+        [new SwarmSecretReferenceSpec("secret-1", "secret", "/run/secrets/secret")],
+        [new SwarmConfigReferenceSpec("config-1", "config", "/etc/config")],
+        new SwarmResourceSpec(1_000_000_000, 512 * 1024 * 1024, 500_000_000, 128 * 1024 * 1024),
+        ["node.role==worker"],
+        new SwarmRestartPolicySpec("OnFailure", 5_000_000_000, 3, 60_000_000_000),
+        new SwarmUpdatePolicySpec(2, 2_000_000_000, "StartFirst", "Pause"),
+        forceUpdate);
 
     private static SwarmService CreateService(IDockerClient dockerClient) =>
         new(dockerClient, new StreamService());

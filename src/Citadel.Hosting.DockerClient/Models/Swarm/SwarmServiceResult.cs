@@ -16,4 +16,6 @@ public sealed record SwarmServiceResult(
     IReadOnlyList<string> ConfigIds,
     IReadOnlyDictionary<string, string> Labels,
     DateTimeOffset? CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    string RuntimeHash = "",
+    long ForceUpdate = 0);

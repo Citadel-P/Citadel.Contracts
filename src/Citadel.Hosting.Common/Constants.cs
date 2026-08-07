@@ -7,6 +7,8 @@ public static class Constants
         public static string StacksGroup => "stacks";
         public static string PlatformsGroup => "platforms";
         public static string DeploymentsGroup => "deployments";
+        public static string SwarmServicesGroup => "swarm-services";
+        public static string SwarmServicesGroupForPlatform(Guid platformId) => $"swarm-services:{platformId}";
         public static string GitRepositoriesGroup => "git-repositories";
         public static string BackupRepositoriesGroup => "backup-repositories";
         public static string BackupPoliciesGroup => "backup-policies";
@@ -17,6 +19,7 @@ public static class Constants
         public static string StackInfoGroup(Guid stackId) => $"stack-info:{stackId}";
         public static string GitRepoGroup(Guid gitRepoId) => $"git-repo:{gitRepoId}";
         public static string DeploymentGroup(Guid deploymentId) => $"deployment:{deploymentId}";
+        public static string SwarmServiceGroup(Guid serviceId) => $"swarm-service:{serviceId}";
         public static string BackupRepositoryGroup(Guid backupRepositoryId) => $"backup-repository:{backupRepositoryId}";
         public static string BackupPolicyGroup(Guid backupPolicyId) => $"backup-policy:{backupPolicyId}";
         public static string BackupRunGroup(Guid backupRunId) => $"backup-run:{backupRunId}";

@@ -10,6 +10,9 @@ service SwarmService {
   rpc InspectNode (InspectSwarmNodeRequest) returns (SwarmNodeMessage);
   rpc ListServices (ListSwarmServicesRequest) returns (ListSwarmServicesResponse);
   rpc InspectService (InspectSwarmServiceRequest) returns (SwarmServiceMessage);
+  rpc CreateService (CreateManagedSwarmServiceRequest) returns (SwarmServiceMutationResponse);
+  rpc UpdateService (UpdateManagedSwarmServiceRequest) returns (SwarmServiceMutationResponse);
+  rpc DeleteService (DeleteManagedSwarmServiceRequest) returns (google.protobuf.Empty);
   rpc GetServiceLogs (SwarmLogsRequest) returns (SwarmLogsResponse);
   rpc ListTasks (ListSwarmTasksRequest) returns (ListSwarmTasksResponse);
   rpc InspectTask (InspectSwarmTaskRequest) returns (SwarmTaskMessage);
@@ -91,7 +94,95 @@ message SwarmServiceMessage {
   map<string, string> labels = 14;
   google.protobuf.Timestamp createdAt = 15;
   google.protobuf.Timestamp updatedAt = 16;
+  string runtimeHash = 17;
+  int64 forceUpdate = 18;
 }
+
+message SwarmServiceMutationSpecMessage {
+  string image = 1;
+  string schedulingMode = 2;
+  optional int32 replicas = 3;
+  repeated string command = 4;
+  repeated string arguments = 5;
+  repeated string environment = 6;
+  string user = 7;
+  string workingDirectory = 8;
+  SwarmHealthCheckSpecMessage healthCheck = 9;
+  optional int64 stopGracePeriodNanoseconds = 10;
+  repeated SwarmPortSpecMessage ports = 11;
+  repeated string networkIds = 12;
+  repeated SwarmMountSpecMessage mounts = 13;
+  repeated SwarmSecretReferenceSpecMessage secrets = 14;
+  repeated SwarmConfigReferenceSpecMessage configs = 15;
+  SwarmResourceSpecMessage resources = 16;
+  repeated string placementConstraints = 17;
+  SwarmRestartPolicySpecMessage restartPolicy = 18;
+  SwarmUpdatePolicySpecMessage updatePolicy = 19;
+  int32 forceUpdate = 20;
+}
+
+message SwarmHealthCheckSpecMessage {
+  repeated string test = 1;
+  optional int64 intervalNanoseconds = 2;
+  optional int64 timeoutNanoseconds = 3;
+  optional int32 retries = 4;
+  optional int64 startPeriodNanoseconds = 5;
+}
+
+message SwarmPortSpecMessage {
+  int32 targetPort = 1;
+  optional int32 publishedPort = 2;
+  string protocol = 3;
+  string publishMode = 4;
+}
+
+message SwarmMountSpecMessage {
+  string kind = 1;
+  string source = 2;
+  string target = 3;
+  bool readOnly = 4;
+}
+
+message SwarmSecretReferenceSpecMessage { string id = 1; string name = 2; string targetName = 3; }
+message SwarmConfigReferenceSpecMessage { string id = 1; string name = 2; string targetName = 3; }
+message SwarmResourceSpecMessage {
+  optional int64 limitNanoCpus = 1;
+  optional int64 limitMemoryBytes = 2;
+  optional int64 reservationNanoCpus = 3;
+  optional int64 reservationMemoryBytes = 4;
+}
+message SwarmRestartPolicySpecMessage {
+  string condition = 1;
+  optional int64 delayNanoseconds = 2;
+  optional int32 maximumAttempts = 3;
+  optional int64 windowNanoseconds = 4;
+}
+message SwarmUpdatePolicySpecMessage {
+  int32 parallelism = 1;
+  optional int64 delayNanoseconds = 2;
+  string order = 3;
+  string failureAction = 4;
+}
+
+message CreateManagedSwarmServiceRequest {
+  string operationId = 1;
+  string dockerName = 2;
+  SwarmServiceMutationSpecMessage spec = 3;
+  map<string, string> labels = 4;
+  string registryAuth = 5;
+}
+
+message UpdateManagedSwarmServiceRequest {
+  string operationId = 1;
+  string serviceId = 2;
+  uint64 versionIndex = 3;
+  SwarmServiceMutationSpecMessage spec = 4;
+  map<string, string> labels = 5;
+  string registryAuth = 6;
+}
+
+message DeleteManagedSwarmServiceRequest { string operationId = 1; string serviceId = 2; }
+message SwarmServiceMutationResponse { string serviceId = 1; repeated string warnings = 2; }
 
 message ListSwarmTasksRequest { int32 maxItems = 1; }
 message ListSwarmTasksResponse { repeated SwarmTaskMessage tasks = 1; }
