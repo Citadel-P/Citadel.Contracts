@@ -54,6 +54,18 @@ public class ContainerSystemLabelTests
         Assert.Equal(expected, result.HasCitadelOwnershipLabels);
     }
 
+    [Fact]
+    public void Map_IdentifiesSwarmTaskContainers()
+    {
+        var result = CreateSummary(new Dictionary<string, string>
+        {
+            ["com.docker.swarm.task.id"] = "task-id"
+        }).Map();
+
+        Assert.True(result.IsSwarmTask);
+        Assert.False(result.HasCitadelOwnershipLabels);
+    }
+
     private static ContainerSummary CreateSummary(IDictionary<string, string> labels)
         => new()
         {

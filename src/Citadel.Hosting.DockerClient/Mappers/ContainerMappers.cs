@@ -30,9 +30,13 @@ internal static class ContainerMappers
             StackId: GetStackId(container.Labels),
             IsSystem: isSystem,
             SystemRole: isSystem ? GetSystemRole(container.Labels) : null,
-            HasCitadelOwnershipLabels: HasCitadelOwnershipLabels(container.Labels)
+            HasCitadelOwnershipLabels: HasCitadelOwnershipLabels(container.Labels),
+            IsSwarmTask: IsSwarmTask(container.Labels)
         );
     }
+
+    internal static bool IsSwarmTask(IDictionary<string, string>? labels)
+        => labels?.ContainsKey("com.docker.swarm.task.id") == true;
 
     private static bool HasCitadelOwnershipLabels(IDictionary<string, string>? labels)
         => labels?.Keys.Any(label =>

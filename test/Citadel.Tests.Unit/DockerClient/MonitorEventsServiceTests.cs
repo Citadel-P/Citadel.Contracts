@@ -54,6 +54,31 @@ public sealed class MonitorEventsServiceTests
         Assert.Equal(EventMessageScope.Swarm, resource.Scope);
     }
 
+    [Fact]
+    public async Task ContainerCreate_ShouldPreserveSwarmTaskClassificationFromEventAttributes()
+    {
+        var service = CreateService();
+        var message = new EventMessage
+        {
+            Type = EventMessageType.Container,
+            Action = "create",
+            Scope = EventMessageScope.Local,
+            Actor = new EventActor
+            {
+                ID = "container-1",
+                Attributes = new Dictionary<string, string>
+                {
+                    ["com.docker.swarm.task.id"] = "task-1"
+                }
+            }
+        };
+
+        var result = await service.GetEventAsync(message, TestContext.Current.CancellationToken);
+
+        var container = Assert.IsType<DaemonContainerResult>(result);
+        Assert.True(container.Container.IsSwarmTask);
+    }
+
     private static MonitorEventsService CreateService() => new(
         Mock.Of<IDockerClient>(),
         Mock.Of<ICacheService>(),

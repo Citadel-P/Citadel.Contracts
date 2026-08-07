@@ -23,6 +23,7 @@ message ContainerMessage {
     bool isSystem = 15;
     google.protobuf.StringValue systemRole = 16;
     bool hasCitadelOwnershipLabels = 17;
+    bool isSwarmTask = 18;
 }
 
 message HostPortBindingList {

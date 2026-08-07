@@ -72,6 +72,7 @@ enum EdgeCommandKind {
   SWARM_SERVICE_CREATE = 111;
   SWARM_SERVICE_UPDATE = 112;
   SWARM_SERVICE_DELETE = 113;
+  SWARM_SERVICE_RESTART = 114;
 }
 
 enum EdgeAgentResourceType {

@@ -12,8 +12,25 @@ public interface IDockerTransport
 
 internal sealed class DockerTransport : IDockerTransport
 {
+    private readonly string? dockerHost;
+
+    public DockerTransport()
+        : this(Environment.GetEnvironmentVariable("DOCKER_HOST"))
+    {
+    }
+
+    internal DockerTransport(string? dockerHost)
+    {
+        this.dockerHost = string.IsNullOrWhiteSpace(dockerHost)
+            ? null
+            : dockerHost.Trim();
+    }
+
     public Task<Stream> OpenRawStreamAsync(CancellationToken ct = default)
     {
+        if (dockerHost is not null)
+            return OpenConfiguredEndpointAsync(dockerHost, ct);
+
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             return OpenPipeAsync(ct);
 
@@ -21,6 +38,43 @@ internal sealed class DockerTransport : IDockerTransport
             return OpenUnixSocketAsync(ct);
 
         throw new NotSupportedException("The current operating system is not supported");
+    }
+
+    private static Task<Stream> OpenConfiguredEndpointAsync(
+        string endpoint,
+        CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+            throw new InvalidOperationException($"DOCKER_HOST '{endpoint}' is not a valid absolute URI.");
+
+        return uri.Scheme.ToLowerInvariant() switch
+        {
+            "tcp" or "http" => OpenTcpSocketAsync(uri, cancellationToken),
+            "unix" => OpenUnixSocketAsync(uri.LocalPath, cancellationToken),
+            "npipe" => OpenPipeAsync(cancellationToken),
+            _ => throw new NotSupportedException(
+                $"DOCKER_HOST scheme '{uri.Scheme}' is not supported. Use tcp, http, unix, or npipe.")
+        };
+    }
+
+    private static async Task<Stream> OpenTcpSocketAsync(
+        Uri endpoint,
+        CancellationToken cancellationToken)
+    {
+        if (endpoint.Port <= 0)
+            throw new InvalidOperationException("A TCP DOCKER_HOST endpoint must include a port.");
+
+        var client = new TcpClient();
+        try
+        {
+            await client.ConnectAsync(endpoint.Host, endpoint.Port, cancellationToken).ConfigureAwait(false);
+            return client.GetStream();
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
     }
 
     private static async Task<Stream> OpenPipeAsync(CancellationToken ct)
@@ -35,9 +89,12 @@ internal sealed class DockerTransport : IDockerTransport
         return pipeStream;
     }
 
-    private static async Task<Stream> OpenUnixSocketAsync(CancellationToken ct)
+    private static Task<Stream> OpenUnixSocketAsync(CancellationToken ct)
+        => OpenUnixSocketAsync("/var/run/docker.sock", ct);
+
+    private static async Task<Stream> OpenUnixSocketAsync(string path, CancellationToken ct)
     {
-        var udsEndPoint = new UnixDomainSocketEndPoint("/var/run/docker.sock");
+        var udsEndPoint = new UnixDomainSocketEndPoint(path);
         var provider = new UdsConnectionProvider(udsEndPoint);
         return await provider.ConnectAsync(default, ct).ConfigureAwait(false);
     }
