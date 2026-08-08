@@ -120,6 +120,41 @@ public sealed class SwarmServiceTests
     }
 
     [Fact]
+    public async Task UpdateNodeAsync_ShouldPreserveRoleAndNameWhileUpdatingAvailabilityAndLabels()
+    {
+        NodeSpec? sent = null;
+        var current = new Node
+        {
+            ID = "node-1",
+            Spec = new NodeSpec
+            {
+                Name = "worker-1",
+                Role = NodeSpecRole.Worker,
+                Availability = NodeSpecAvailability.Active,
+                Labels = new Dictionary<string, string> { ["zone"] = "old" }
+            }
+        };
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient.Setup(client => client.NodeInspect("node-1", It.IsAny<CancellationToken>())).ReturnsAsync(current);
+        dockerClient
+            .Setup(client => client.NodeUpdate("node-1", 8, It.IsAny<NodeSpec>(), It.IsAny<CancellationToken>()))
+            .Callback<string, long, NodeSpec, CancellationToken>((_, _, spec, _) => sent = spec)
+            .Returns(Task.CompletedTask);
+
+        var result = await CreateService(dockerClient.Object).UpdateNodeAsync(
+            new UpdateSwarmNodeCommand(
+                "node-1", 8, "Drain", new Dictionary<string, string> { ["zone"] = "maintenance" }),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess());
+        Assert.NotNull(sent);
+        Assert.Equal("worker-1", sent.Name);
+        Assert.Equal(NodeSpecRole.Worker, sent.Role);
+        Assert.Equal(NodeSpecAvailability.Drain, sent.Availability);
+        Assert.Equal("maintenance", sent.Labels["zone"]);
+    }
+
+    [Fact]
     public async Task InspectServiceAsync_ShouldReadLiveTaskCountsForTheService()
     {
         const string serviceJson = """
@@ -370,7 +405,7 @@ public sealed class SwarmServiceTests
     }
 
     [Fact]
-    public async Task UpdateServiceAsync_ShouldOverlayOwnedFieldsAndPreserveUnsupportedFields()
+    public async Task UpdateServiceAsync_ShouldReplaceManagedLabelsAndPreserveUnsupportedFields()
     {
         Body4? sent = null;
         var rollback = new RollbackConfig { Parallelism = 3 };
@@ -424,6 +459,7 @@ public sealed class SwarmServiceTests
                 CreateMutationSpec(forceUpdate: 1),
                 new Dictionary<string, string>
                 {
+                    ["custom"] = "configured",
                     ["com.citadel.managed"] = "true",
                     ["com.citadel.operation-id"] = "new-operation"
                 },
@@ -434,7 +470,7 @@ public sealed class SwarmServiceTests
         Assert.NotNull(sent);
         Assert.Same(rollback, sent.RollbackConfig);
         Assert.Same(logDriver, sent.TaskTemplate.LogDriver);
-        Assert.Equal("preserved", sent.Labels["custom"]);
+        Assert.Equal("configured", sent.Labels["custom"]);
         Assert.Equal("new-operation", sent.Labels["com.citadel.operation-id"]);
         Assert.Equal(5, sent.TaskTemplate.ForceUpdate);
         Assert.Equal("registry.example/nginx@sha256:applied", sent.TaskTemplate.ContainerSpec.Image);

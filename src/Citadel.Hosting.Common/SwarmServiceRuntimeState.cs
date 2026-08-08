@@ -35,7 +35,8 @@ public sealed record SwarmServiceRuntimeState(
     long? UpdateParallelism,
     long? UpdateDelay,
     string? UpdateOrder,
-    string? UpdateFailureAction);
+    string? UpdateFailureAction,
+    IReadOnlyDictionary<string, string>? Labels = null);
 
 public static class SwarmServiceRuntimeStateHasher
 {
@@ -77,7 +78,21 @@ public static class SwarmServiceRuntimeStateHasher
         Append(value, state.UpdateDelay);
         Append(value, Normalize(state.UpdateOrder));
         Append(value, Normalize(state.UpdateFailureAction));
+        AppendLabels(value, state.Labels);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value.ToString())));
+    }
+
+    private static void AppendLabels(StringBuilder builder, IReadOnlyDictionary<string, string>? labels)
+    {
+        if (labels is not { Count: > 0 })
+            return;
+
+        foreach (var (key, value) in labels.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            Append(builder, key);
+            Append(builder, value);
+        }
+        builder.Append('|');
     }
 
     private static void AppendSequence(StringBuilder builder, IEnumerable<string> values, bool preserveOrder)
