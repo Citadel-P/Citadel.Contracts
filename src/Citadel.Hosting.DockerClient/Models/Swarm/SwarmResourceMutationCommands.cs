@@ -1,5 +1,11 @@
 namespace Hosting.DockerClient.Models.Swarm;
 
+public sealed record UpdateSwarmNodeCommand(
+    string NodeId,
+    long VersionIndex,
+    string Availability,
+    IReadOnlyDictionary<string, string> Labels);
+
 public sealed record CreateSwarmSecretCommand(
     string Name,
     byte[] Data,

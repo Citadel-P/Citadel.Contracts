@@ -8,6 +8,7 @@ package citadel.swarm.v1;
 service SwarmService {
   rpc ListNodes (ListSwarmNodesRequest) returns (ListSwarmNodesResponse);
   rpc InspectNode (InspectSwarmNodeRequest) returns (SwarmNodeMessage);
+  rpc UpdateNode (UpdateSwarmNodeRequest) returns (google.protobuf.Empty);
   rpc ListServices (ListSwarmServicesRequest) returns (ListSwarmServicesResponse);
   rpc InspectService (InspectSwarmServiceRequest) returns (SwarmServiceMessage);
   rpc CreateService (CreateManagedSwarmServiceRequest) returns (SwarmServiceMutationResponse);
@@ -44,6 +45,13 @@ message ListSwarmNodesResponse {
 
 message InspectSwarmNodeRequest {
   string nodeId = 1;
+}
+
+message UpdateSwarmNodeRequest {
+  string nodeId = 1;
+  uint64 versionIndex = 2;
+  string availability = 3;
+  map<string, string> labels = 4;
 }
 
 message SwarmNodeMessage {

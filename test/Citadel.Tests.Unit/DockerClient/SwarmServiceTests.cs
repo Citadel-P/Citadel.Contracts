@@ -120,6 +120,41 @@ public sealed class SwarmServiceTests
     }
 
     [Fact]
+    public async Task UpdateNodeAsync_ShouldPreserveRoleAndNameWhileUpdatingAvailabilityAndLabels()
+    {
+        NodeSpec? sent = null;
+        var current = new Node
+        {
+            ID = "node-1",
+            Spec = new NodeSpec
+            {
+                Name = "worker-1",
+                Role = NodeSpecRole.Worker,
+                Availability = NodeSpecAvailability.Active,
+                Labels = new Dictionary<string, string> { ["zone"] = "old" }
+            }
+        };
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient.Setup(client => client.NodeInspect("node-1", It.IsAny<CancellationToken>())).ReturnsAsync(current);
+        dockerClient
+            .Setup(client => client.NodeUpdate("node-1", 8, It.IsAny<NodeSpec>(), It.IsAny<CancellationToken>()))
+            .Callback<string, long, NodeSpec, CancellationToken>((_, _, spec, _) => sent = spec)
+            .Returns(Task.CompletedTask);
+
+        var result = await CreateService(dockerClient.Object).UpdateNodeAsync(
+            new UpdateSwarmNodeCommand(
+                "node-1", 8, "Drain", new Dictionary<string, string> { ["zone"] = "maintenance" }),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess());
+        Assert.NotNull(sent);
+        Assert.Equal("worker-1", sent.Name);
+        Assert.Equal(NodeSpecRole.Worker, sent.Role);
+        Assert.Equal(NodeSpecAvailability.Drain, sent.Availability);
+        Assert.Equal("maintenance", sent.Labels["zone"]);
+    }
+
+    [Fact]
     public async Task InspectServiceAsync_ShouldReadLiveTaskCountsForTheService()
     {
         const string serviceJson = """

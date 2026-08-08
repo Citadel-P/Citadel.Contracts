@@ -18,6 +18,7 @@ public interface ISwarmService
         bool includeTaskCounts,
         CancellationToken cancellationToken);
     Task<Result<SwarmNodeResult>> InspectNodeAsync(string nodeId, CancellationToken cancellationToken);
+    Task<Result> UpdateNodeAsync(UpdateSwarmNodeCommand command, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmServiceResult>>> ListServicesAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmServiceResult>> InspectServiceAsync(string serviceId, CancellationToken cancellationToken);
     Task<Result<SwarmServiceMutationResult>> CreateServiceAsync(
@@ -103,6 +104,31 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
                 DesiredTaskCount = counts.Desired,
                 RunningTaskCount = counts.Running
             };
+        }, cancellationToken);
+
+    public Task<Result> UpdateNodeAsync(
+        UpdateSwarmNodeCommand command,
+        CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(async () =>
+        {
+            var current = await dockerClient.NodeInspect(command.NodeId, cancellationToken);
+            if (current.Spec is null)
+                throw new InvalidDataException($"Docker Node '{command.NodeId}' has no specification.");
+
+            if (!Enum.TryParse<NodeSpecAvailability>(command.Availability, ignoreCase: true, out var availability))
+                throw new InvalidDataException($"Unsupported Docker Node availability '{command.Availability}'.");
+
+            await dockerClient.NodeUpdate(
+                command.NodeId,
+                command.VersionIndex,
+                new NodeSpec
+                {
+                    Name = current.Spec.Name,
+                    Role = current.Spec.Role,
+                    Availability = availability,
+                    Labels = command.Labels.ToDictionary()
+                },
+                cancellationToken);
         }, cancellationToken);
 
     public Task<Result<SwarmServiceMutationResult>> CreateServiceAsync(
