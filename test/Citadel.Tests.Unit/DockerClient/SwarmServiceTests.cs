@@ -405,7 +405,7 @@ public sealed class SwarmServiceTests
     }
 
     [Fact]
-    public async Task UpdateServiceAsync_ShouldOverlayOwnedFieldsAndPreserveUnsupportedFields()
+    public async Task UpdateServiceAsync_ShouldReplaceManagedLabelsAndPreserveUnsupportedFields()
     {
         Body4? sent = null;
         var rollback = new RollbackConfig { Parallelism = 3 };
@@ -459,6 +459,7 @@ public sealed class SwarmServiceTests
                 CreateMutationSpec(forceUpdate: 1),
                 new Dictionary<string, string>
                 {
+                    ["custom"] = "configured",
                     ["com.citadel.managed"] = "true",
                     ["com.citadel.operation-id"] = "new-operation"
                 },
@@ -469,7 +470,7 @@ public sealed class SwarmServiceTests
         Assert.NotNull(sent);
         Assert.Same(rollback, sent.RollbackConfig);
         Assert.Same(logDriver, sent.TaskTemplate.LogDriver);
-        Assert.Equal("preserved", sent.Labels["custom"]);
+        Assert.Equal("configured", sent.Labels["custom"]);
         Assert.Equal("new-operation", sent.Labels["com.citadel.operation-id"]);
         Assert.Equal(5, sent.TaskTemplate.ForceUpdate);
         Assert.Equal("registry.example/nginx@sha256:applied", sent.TaskTemplate.ContainerSpec.Image);
