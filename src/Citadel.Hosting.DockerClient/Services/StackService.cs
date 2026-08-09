@@ -156,7 +156,9 @@ internal class StackService : IStackService
                 if (!isSwarmApply)
                     throw new InvalidOperationException("Retained Swarm Secrets can only be used by Docker Swarm Stacks.");
 
-                retainedSwarmSecretsOverridePath = Path.Combine(generatedFilesDirectory, "citadel.secrets.retained.yml");
+                retainedSwarmSecretsOverridePath = Path.Combine(
+                    generatedFilesDirectory,
+                    "citadel.secrets.retained.yml");
                 await System.IO.File.WriteAllTextAsync(
                     retainedSwarmSecretsOverridePath,
                     BuildRetainedSwarmSecretsOverride(applyCommand.RetainedSwarmSecrets),
@@ -826,7 +828,8 @@ internal class StackService : IStackService
         return builder.ToString();
     }
 
-    private static string BuildRetainedSwarmSecretsOverride(IReadOnlyList<StackRetainedSwarmSecret> secrets)
+    private static string BuildRetainedSwarmSecretsOverride(
+        IReadOnlyList<StackRetainedSwarmSecret> secrets)
     {
         var builder = new StringBuilder();
         var serviceGroups = secrets
@@ -852,7 +855,8 @@ internal class StackService : IStackService
         }
 
         builder.AppendLine("secrets:");
-        foreach (var secret in secrets.OrderBy(static secret => secret.ComposeResourceName, StringComparer.OrdinalIgnoreCase))
+        foreach (var secret in secrets
+                     .OrderBy(static secret => secret.ComposeResourceName, StringComparer.OrdinalIgnoreCase))
         {
             builder.Append("  ").Append(QuoteYaml(secret.ComposeResourceName)).AppendLine(":");
             builder.AppendLine("    external: true");
@@ -862,7 +866,8 @@ internal class StackService : IStackService
         return builder.ToString();
     }
 
-    private static string BuildRetainedSwarmConfigsOverride(IReadOnlyList<StackRetainedSwarmConfig> configs)
+    private static string BuildRetainedSwarmConfigsOverride(
+        IReadOnlyList<StackRetainedSwarmConfig> configs)
     {
         var builder = new StringBuilder();
         var serviceGroups = configs

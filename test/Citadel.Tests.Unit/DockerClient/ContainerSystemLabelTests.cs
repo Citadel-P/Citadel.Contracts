@@ -59,11 +59,25 @@ public class ContainerSystemLabelTests
     {
         var result = CreateSummary(new Dictionary<string, string>
         {
-            ["com.docker.swarm.task.id"] = "task-id"
+            ["com.docker.swarm.task.id"] = "task-id",
+            ["com.docker.stack.namespace"] = "redis-test"
         }).Map();
 
         Assert.True(result.IsSwarmTask);
+        Assert.Equal("redis-test", result.Stack);
         Assert.False(result.HasCitadelOwnershipLabels);
+    }
+
+    [Fact]
+    public void Map_DoesNotTreatAStackNamespaceLabelOnARegularContainerAsAStack()
+    {
+        var result = CreateSummary(new Dictionary<string, string>
+        {
+            ["com.docker.stack.namespace"] = "redis-test"
+        }).Map();
+
+        Assert.False(result.IsSwarmTask);
+        Assert.Null(result.Stack);
     }
 
     private static ContainerSummary CreateSummary(IDictionary<string, string> labels)
