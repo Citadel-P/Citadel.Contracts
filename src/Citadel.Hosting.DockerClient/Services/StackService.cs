@@ -20,7 +20,10 @@ internal class StackService : IStackService
     private const string DockerConfigDirectory = "docker-config";
     private const string SecretsDirectory = "secrets";
     private const string SecretMountsOverridePattern = "citadel.secrets*.yml";
+    private const int MaxTransportSourceFiles = 512;
+    private const long MaxTransportSourceBytes = 12L * 1024 * 1024;
     private static readonly TimeSpan ComposeStatusSettleDelay = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan SwarmDeployTimeout = TimeSpan.FromMinutes(5);
 
     private readonly ICommandExecutor commandExecutor;
     private readonly Func<TimeSpan, CancellationToken, ValueTask> delayAsync;
@@ -40,118 +43,382 @@ internal class StackService : IStackService
 
     public async IAsyncEnumerable<StackApplyResult> ApplyStreamAsync(StackApplyCommand applyCommand, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var isSourceBackedApply = !string.IsNullOrWhiteSpace(applyCommand.SourceWorkingDirectory)
-            && applyCommand.SourceComposeFilePaths is { Count: > 0 };
-
-        var workingDirectory = isSourceBackedApply
-            ? Path.GetFullPath(applyCommand.SourceWorkingDirectory!)
-            : Path.GetFullPath(
-                applyCommand.GeneratedFilesDirectory
-                ?? Path.Combine(Constants.StacksDir, SanitizeSegment(applyCommand.StackName)));
-        Directory.CreateDirectory(workingDirectory);
-
-        var encodingWithoutBOM = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        var generatedFilesDirectory = isSourceBackedApply
-            ? Path.GetFullPath(applyCommand.GeneratedFilesDirectory ?? Path.Combine(workingDirectory, ".citadel"))
-            : workingDirectory;
-        Directory.CreateDirectory(generatedFilesDirectory);
-
-        List<string> composeFilePaths;
-        if (isSourceBackedApply)
+        var stagedSource = await StageTransportSourceAsync(applyCommand, cancellationToken);
+        if (stagedSource.ErrorMessage is not null)
         {
-            var sourceComposeFilePaths = applyCommand.SourceComposeFilePaths!
-                .Where(path => !string.IsNullOrWhiteSpace(path))
-                .Select(Path.GetFullPath)
-                .ToList();
-
-            if (!string.IsNullOrWhiteSpace(applyCommand.LabelsOverrideFilePath))
-            {
-                sourceComposeFilePaths.Add(Path.GetFullPath(applyCommand.LabelsOverrideFilePath));
-            }
-
-            composeFilePaths = sourceComposeFilePaths;
-        }
-        else
-        {
-            if (string.IsNullOrWhiteSpace(applyCommand.ComposeFileContent))
-            {
-                yield return StackApplyResult.StdErr("Compose file content is required.");
-                yield break;
-            }
-
-            var composeFilePath = Path.Combine(workingDirectory, ComposeFileName);
-            await System.IO.File.WriteAllTextAsync(
-                composeFilePath,
-                applyCommand.ComposeFileContent,
-                encodingWithoutBOM,
-                cancellationToken);
-
-            composeFilePaths = [composeFilePath];
+            yield return StackApplyResult.StdErr(stagedSource.ErrorMessage);
+            yield return StackApplyResult.Finished(1);
+            yield break;
         }
 
-        var envFilePaths = isSourceBackedApply
-            ? applyCommand.SourceEnvFilePaths?
-                .Where(path => !string.IsNullOrWhiteSpace(path))
-                .Select(Path.GetFullPath)
-                .ToList() ?? new List<string>()
-            : new List<string>();
-
-        string? generatedEnvFilePath = null;
-        if (applyCommand.EnvironmentVariables is { Count: > 0 })
-        {
-            generatedEnvFilePath = Path.Combine(
-                generatedFilesDirectory,
-                string.IsNullOrWhiteSpace(applyCommand.EnvironmentFilePath)
-                    ? ".env"
-                    : applyCommand.EnvironmentFilePath);
-
-            var envDir = Path.GetDirectoryName(generatedEnvFilePath);
-
-            if (!string.IsNullOrWhiteSpace(envDir))
-            {
-                Directory.CreateDirectory(envDir);
-            }
-
-            await System.IO.File.WriteAllLinesAsync(
-                generatedEnvFilePath,
-                applyCommand.EnvironmentVariables,
-                encodingWithoutBOM,
-                cancellationToken);
-
-            envFilePaths.Add(generatedEnvFilePath);
-        }
-
-        MountedSecretFiles? mountedSecretFiles = null;
-        if (applyCommand.SecretFiles is { Count: > 0 })
-        {
-            mountedSecretFiles = await GenerateMountedSecretsAsync(
-                generatedFilesDirectory,
-                applyCommand.SecretFiles,
-                applyCommand.SecretTargetServiceNames ?? [],
-                encodingWithoutBOM,
-                cancellationToken);
-
-            composeFilePaths.Add(mountedSecretFiles.OverrideFilePath);
-        }
-
-        var processEnvironment = BuildProcessEnvironment(applyCommand.EnvironmentVariables);
-
-        string? dockerConfigDirectory = null;
-        var hasMountedSecrets = applyCommand.SecretFiles is { Count: > 0 };
-        var applySucceeded = false;
+        var stagedSourceRoot = stagedSource.RootPath;
+        string? transientRunRoot = null;
         try
         {
-            var isServiceScopedApply = applyCommand.ServiceNames is { Count: > 0 };
-            var composeInvocation = new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory);
+            var hasStagedSource = !string.IsNullOrWhiteSpace(stagedSourceRoot);
+            var isSwarmApply = applyCommand.OrchestrationMode == StackOrchestrationMode.DockerSwarm;
+            var isSourceBackedApply = !string.IsNullOrWhiteSpace(applyCommand.SourceWorkingDirectory)
+                && applyCommand.SourceComposeFilePaths is { Count: > 0 };
 
-            if (applyCommand.DestroyBeforeDeploy && !isServiceScopedApply)
+            if (isSwarmApply && !hasStagedSource && !isSourceBackedApply)
+                transientRunRoot = Path.Combine(Constants.StacksDir, "runs", Guid.NewGuid().ToString("N"));
+
+            var workingDirectory = isSourceBackedApply
+                ? ResolveSourcePath(stagedSourceRoot, applyCommand.SourceWorkingDirectory!)
+                : Path.GetFullPath(
+                    transientRunRoot
+                    ?? applyCommand.GeneratedFilesDirectory
+                    ?? Path.Combine(Constants.StacksDir, SanitizeSegment(applyCommand.StackName)));
+            Directory.CreateDirectory(workingDirectory);
+            if (transientRunRoot is not null)
+                TryRestrictFilePermissions(transientRunRoot);
+
+            var encodingWithoutBOM = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            var generatedFilesDirectory = isSourceBackedApply
+                ? hasStagedSource
+                    ? ResolveSourcePath(stagedSourceRoot, applyCommand.GeneratedFilesDirectory ?? ".citadel")
+                    : Path.GetFullPath(applyCommand.GeneratedFilesDirectory ?? Path.Combine(workingDirectory, ".citadel"))
+                : workingDirectory;
+            Directory.CreateDirectory(generatedFilesDirectory);
+
+            string? generatedComposeFilePath = null;
+            List<string> composeFilePaths;
+            if (isSourceBackedApply)
             {
-                yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
+                var sourceComposeFilePaths = applyCommand.SourceComposeFilePaths!
+                    .Where(path => !string.IsNullOrWhiteSpace(path))
+                    .Select(path => ResolveSourcePath(stagedSourceRoot, path))
+                    .ToList();
 
-                await foreach (var result in RunDockerComposeDownAsync(
+                if (!string.IsNullOrWhiteSpace(applyCommand.LabelsOverrideFilePath))
+                {
+                    sourceComposeFilePaths.Add(ResolveSourcePath(stagedSourceRoot, applyCommand.LabelsOverrideFilePath));
+                }
+
+                composeFilePaths = sourceComposeFilePaths;
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(applyCommand.ComposeFileContent))
+                {
+                    yield return StackApplyResult.StdErr("Compose file content is required.");
+                    yield break;
+                }
+
+                var composeFilePath = Path.Combine(workingDirectory, ComposeFileName);
+                generatedComposeFilePath = composeFilePath;
+                await System.IO.File.WriteAllTextAsync(
+                    composeFilePath,
+                    applyCommand.ComposeFileContent,
+                    encodingWithoutBOM,
+                    cancellationToken);
+
+                composeFilePaths = [composeFilePath];
+            }
+
+            var envFilePaths = isSourceBackedApply
+                ? applyCommand.SourceEnvFilePaths?
+                    .Where(path => !string.IsNullOrWhiteSpace(path))
+                    .Select(path => ResolveSourcePath(stagedSourceRoot, path))
+                    .ToList() ?? new List<string>()
+                : new List<string>();
+
+            string? generatedEnvFilePath = null;
+            if (applyCommand.EnvironmentVariables is { Count: > 0 })
+            {
+                generatedEnvFilePath = Path.Combine(
+                    generatedFilesDirectory,
+                    string.IsNullOrWhiteSpace(applyCommand.EnvironmentFilePath)
+                        ? ".env"
+                        : applyCommand.EnvironmentFilePath);
+
+                var envDir = Path.GetDirectoryName(generatedEnvFilePath);
+
+                if (!string.IsNullOrWhiteSpace(envDir))
+                {
+                    Directory.CreateDirectory(envDir);
+                }
+
+                await System.IO.File.WriteAllLinesAsync(
+                    generatedEnvFilePath,
+                    applyCommand.EnvironmentVariables,
+                    encodingWithoutBOM,
+                    cancellationToken);
+
+                envFilePaths.Add(generatedEnvFilePath);
+            }
+
+            MountedSecretFiles? mountedSecretFiles = null;
+            string? retainedSwarmSecretsOverridePath = null;
+            string? retainedSwarmConfigsOverridePath = null;
+            if (applyCommand.RetainedSwarmSecrets is { Count: > 0 })
+            {
+                if (!isSwarmApply)
+                    throw new InvalidOperationException("Retained Swarm Secrets can only be used by Docker Swarm Stacks.");
+
+                retainedSwarmSecretsOverridePath = Path.Combine(
+                    generatedFilesDirectory,
+                    "citadel.secrets.retained.yml");
+                await System.IO.File.WriteAllTextAsync(
+                    retainedSwarmSecretsOverridePath,
+                    BuildRetainedSwarmSecretsOverride(applyCommand.RetainedSwarmSecrets),
+                    encodingWithoutBOM,
+                    cancellationToken);
+                composeFilePaths.Add(retainedSwarmSecretsOverridePath);
+            }
+            else if (applyCommand.SecretFiles is { Count: > 0 })
+            {
+                mountedSecretFiles = await GenerateMountedSecretsAsync(
+                    generatedFilesDirectory,
+                    applyCommand.SecretFiles,
+                    applyCommand.SecretTargetServiceNames ?? [],
+                    encodingWithoutBOM,
+                    isSwarmApply,
+                    cancellationToken);
+
+                composeFilePaths.Add(mountedSecretFiles.OverrideFilePath);
+            }
+
+            if (applyCommand.RetainedSwarmConfigs is { Count: > 0 })
+            {
+                if (!isSwarmApply)
+                    throw new InvalidOperationException("Retained Swarm Configs can only be used by Docker Swarm Stacks.");
+
+                retainedSwarmConfigsOverridePath = Path.Combine(
+                    generatedFilesDirectory,
+                    "citadel.configs.retained.yml");
+                await System.IO.File.WriteAllTextAsync(
+                    retainedSwarmConfigsOverridePath,
+                    BuildRetainedSwarmConfigsOverride(applyCommand.RetainedSwarmConfigs),
+                    encodingWithoutBOM,
+                    cancellationToken);
+                composeFilePaths.Add(retainedSwarmConfigsOverridePath);
+            }
+
+            string? dockerConfigDirectory = null;
+            var hasMountedSecrets = applyCommand.SecretFiles is { Count: > 0 };
+            var applySucceeded = false;
+            try
+            {
+                var processEnvironment = isSwarmApply
+                    ? await BuildSwarmProcessEnvironmentAsync(
+                        envFilePaths,
+                        applyCommand.EnvironmentVariables,
+                        cancellationToken)
+                    : BuildProcessEnvironment(applyCommand.EnvironmentVariables);
+
+                var isServiceScopedApply = applyCommand.ServiceNames is { Count: > 0 };
+                var composeInvocation = new ComposeInvocation(composeFilePaths, envFilePaths, applyCommand.ProjectName, workingDirectory);
+
+                if (applyCommand.ConvertComposeProjectToSwarm && !isSwarmApply)
+                {
+                    yield return StackApplyResult.StdErr("Compose project conversion requires Docker Swarm orchestration.");
+                    yield return StackApplyResult.Finished(1);
+                    yield break;
+                }
+
+                if (isSwarmApply && (isServiceScopedApply
+                    || applyCommand.DestroyBeforeDeploy
+                    || applyCommand.PreDeploy is not null
+                    || applyCommand.PostDeploy is not null))
+                {
+                    yield return StackApplyResult.StdErr(
+                        "Swarm Stack deploy does not support service-scoped apply, destroy-before-deploy, or pre/post commands.");
+                    yield return StackApplyResult.Finished(1);
+                    yield break;
+                }
+
+                if (applyCommand.DestroyBeforeDeploy && !isServiceScopedApply)
+                {
+                    yield return StackApplyResult.SystemMessage("Cleaning up before deploy...");
+
+                    await foreach (var result in RunDockerComposeDownAsync(
+                        composeInvocation,
+                        workingDirectory,
+                        processEnvironment,
+                        cancellationToken))
+                    {
+                        yield return result;
+
+                        if (result.Type == StackApplyEventType.CommandCompleted)
+                        {
+                            if (result.ExitCode != 0)
+                            {
+                                yield break;
+                            }
+                        }
+                    }
+                }
+
+                if (applyCommand.ConvertComposeProjectToSwarm)
+                {
+                    yield return StackApplyResult.SystemMessage(
+                        "Stopping the existing Docker Compose project without deleting its volumes...");
+                    int? composeDownExitCode = null;
+                    await foreach (var result in RunDockerComposeDownAsync(
+                        composeInvocation,
+                        workingDirectory,
+                        processEnvironment,
+                        cancellationToken))
+                    {
+                        if (result.Type == StackApplyEventType.CommandCompleted)
+                            composeDownExitCode = result.ExitCode;
+                        else
+                            yield return result;
+                    }
+
+                    if (composeDownExitCode != 0)
+                    {
+                        yield return StackApplyResult.StdErr(
+                            "The Compose project could not be stopped, so Swarm conversion was not attempted.");
+                        yield return StackApplyResult.SystemMessage(
+                            "Restoring the Docker Compose project after the incomplete shutdown...");
+                        int? restoreExitCode = null;
+                        await foreach (var result in RunDockerComposeUpAsync(
+                            composeInvocation,
+                            null,
+                            false,
+                            workingDirectory,
+                            processEnvironment,
+                            dockerConfigDirectory,
+                            cancellationToken))
+                        {
+                            if (result.Type == StackApplyEventType.CommandCompleted)
+                                restoreExitCode = result.ExitCode;
+                            else
+                                yield return result;
+                        }
+
+                        if (restoreExitCode == 0)
+                        {
+                            yield return StackApplyResult.SystemMessage(
+                                "The Docker Compose project was restored.");
+                        }
+                        else
+                        {
+                            yield return StackApplyResult.StdErr(
+                                $"Automatic Compose restore failed with exit code {restoreExitCode?.ToString() ?? "unknown"}.");
+                        }
+
+                        yield return StackApplyResult.Finished(composeDownExitCode ?? 1);
+                        yield break;
+                    }
+                }
+
+                if (applyCommand.PreDeploy is not null)
+                {
+                    yield return StackApplyResult.SystemMessage("Running pre-deploy commands...");
+
+                    await foreach (var result in RunStackCommandAsync(
+                        applyCommand.PreDeploy,
+                        workingDirectory,
+                        processEnvironment,
+                        cancellationToken))
+                    {
+                        yield return result;
+
+                        if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
+                        {
+                            yield break;
+                        }
+                    }
+                }
+
+                if (applyCommand.RegistryAuth is not null || isSwarmApply)
+                {
+                    dockerConfigDirectory = Path.Combine(generatedFilesDirectory, DockerConfigDirectory);
+                    Directory.CreateDirectory(dockerConfigDirectory);
+
+                    if (applyCommand.RegistryAuth is not null)
+                    {
+                        yield return StackApplyResult.SystemMessage($"Setting up registry config for: {applyCommand.RegistryName}...");
+
+                        await System.IO.File.WriteAllTextAsync(
+                            Path.Combine(dockerConfigDirectory, "config.json"),
+                            BuildDockerConfig(applyCommand.RegistryAuth, applyCommand.RegistryHost ?? "https://index.docker.io/v1/"),
+                            encodingWithoutBOM,
+                            cancellationToken);
+                    }
+                }
+
+                if (isSwarmApply)
+                {
+                    yield return StackApplyResult.SystemMessage("Submitting Stack deployment to Docker Swarm...");
+                    int? deployExitCode = null;
+                    await foreach (var result in RunDockerStackDeployAsync(
+                        composeFilePaths,
+                        applyCommand.ProjectName ?? applyCommand.StackName,
+                        applyCommand.PullImages,
+                        applyCommand.RegistryAuth is not null,
+                        workingDirectory,
+                        processEnvironment,
+                        dockerConfigDirectory!,
+                        cancellationToken))
+                    {
+                        if (applyCommand.ConvertComposeProjectToSwarm
+                            && result.Type == StackApplyEventType.CommandCompleted)
+                        {
+                            deployExitCode = result.ExitCode;
+                        }
+                        else
+                        {
+                            yield return result;
+                            if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
+                                yield break;
+                        }
+                    }
+
+                    if (applyCommand.ConvertComposeProjectToSwarm)
+                    {
+                        if (deployExitCode != 0)
+                        {
+                            yield return StackApplyResult.SystemMessage(
+                                "Swarm deployment was rejected. Restoring the Docker Compose project...");
+                            int? restoreExitCode = null;
+                            await foreach (var result in RunDockerComposeUpAsync(
+                                composeInvocation,
+                                null,
+                                false,
+                                workingDirectory,
+                                processEnvironment,
+                                dockerConfigDirectory,
+                                cancellationToken))
+                            {
+                                if (result.Type == StackApplyEventType.CommandCompleted)
+                                    restoreExitCode = result.ExitCode;
+                                else
+                                    yield return result;
+                            }
+
+                            if (restoreExitCode == 0)
+                            {
+                                yield return StackApplyResult.SystemMessage(
+                                    "The original Docker Compose project was restored.");
+                            }
+                            else
+                            {
+                                yield return StackApplyResult.StdErr(
+                                    $"Automatic Compose restore failed with exit code {restoreExitCode?.ToString() ?? "unknown"}.");
+                            }
+
+                            yield return StackApplyResult.Finished(deployExitCode ?? 1);
+                            yield break;
+                        }
+
+                        yield return StackApplyResult.Finished(0);
+                    }
+
+                    applySucceeded = true;
+                    yield break;
+                }
+
+                await foreach (var result in RunDockerComposeUpAsync(
                     composeInvocation,
+                    applyCommand.ServiceNames,
+                    applyCommand.PullImages,
                     workingDirectory,
                     processEnvironment,
+                    dockerConfigDirectory,
                     cancellationToken))
                 {
                     yield return result;
@@ -164,105 +431,204 @@ internal class StackService : IStackService
                         }
                     }
                 }
-            }
 
-            if (applyCommand.PreDeploy is not null)
-            {
-                yield return StackApplyResult.SystemMessage("Running pre-deploy commands...");
-
-                await foreach (var result in RunStackCommandAsync(
-                    applyCommand.PreDeploy,
-                    workingDirectory,
-                    processEnvironment,
-                    cancellationToken))
+                if (applyCommand.PostDeploy is not null)
                 {
-                    yield return result;
-
-                    if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
+                    yield return StackApplyResult.SystemMessage("Running post-deploy commands...");
+                    await foreach (var result in RunStackCommandAsync(
+                        applyCommand.PostDeploy,
+                        workingDirectory,
+                        processEnvironment,
+                        cancellationToken))
                     {
-                        yield break;
+                        yield return result;
+
+                        if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
+                        {
+                            yield break;
+                        }
                     }
                 }
-            }
 
-            if (applyCommand.RegistryAuth is not null)
-            {
-                yield return StackApplyResult.SystemMessage($"Setting up registry config for: {applyCommand.RegistryName}...");
-
-                dockerConfigDirectory = Path.Combine(generatedFilesDirectory, DockerConfigDirectory);
-
-                Directory.CreateDirectory(dockerConfigDirectory);
-
-                await System.IO.File.WriteAllTextAsync(
-                    Path.Combine(dockerConfigDirectory, "config.json"),
-                    BuildDockerConfig(applyCommand.RegistryAuth, applyCommand.RegistryHost ?? "https://index.docker.io/v1/"),
-                    encodingWithoutBOM,
+                var composeStatus = await InspectComposeStatusAsync(
+                    composeInvocation,
+                    workingDirectory,
+                    processEnvironment,
                     cancellationToken);
-            }
-
-            await foreach (var result in RunDockerComposeUpAsync(
-                composeInvocation,
-                applyCommand.ServiceNames,
-                applyCommand.PullImages,
-                workingDirectory,
-                processEnvironment,
-                dockerConfigDirectory,
-                cancellationToken))
-            {
-                yield return result;
-
-                if (result.Type == StackApplyEventType.CommandCompleted)
+                if (composeStatus.Status is not null)
                 {
-                    if (result.ExitCode != 0)
-                    {
-                        yield break;
-                    }
+                    yield return StackApplyResult.ComposeStatus(composeStatus.Status);
+                }
+
+                applySucceeded = true;
+            }
+            finally
+            {
+                DeleteGeneratedEnvFile(generatedEnvFilePath);
+                DeleteGeneratedDockerConfigDirectory(dockerConfigDirectory);
+                if (isSwarmApply)
+                    DeleteGeneratedComposeFile(generatedComposeFilePath);
+                DeleteGeneratedComposeFile(retainedSwarmSecretsOverridePath);
+                DeleteGeneratedComposeFile(retainedSwarmConfigsOverridePath);
+                if (isSwarmApply || (applySucceeded && !hasMountedSecrets))
+                {
+                    DeleteMountedSecretFiles(generatedFilesDirectory);
+                }
+                else if (applySucceeded && mountedSecretFiles is not null)
+                {
+                    PruneMountedSecretFiles(generatedFilesDirectory, mountedSecretFiles);
+                }
+                else if (mountedSecretFiles is not null)
+                {
+                    DeleteMountedSecretVersion(mountedSecretFiles);
                 }
             }
-
-            if (applyCommand.PostDeploy is not null)
-            {
-                yield return StackApplyResult.SystemMessage("Running post-deploy commands...");
-                await foreach (var result in RunStackCommandAsync(
-                    applyCommand.PostDeploy,
-                    workingDirectory,
-                    processEnvironment,
-                    cancellationToken))
-                {
-                    yield return result;
-
-                    if (result.Type == StackApplyEventType.CommandCompleted && result.ExitCode != 0)
-                    {
-                        yield break;
-                    }
-                }
-            }
-
-            var composeStatus = await InspectComposeStatusAsync(
-                composeInvocation,
-                workingDirectory,
-                processEnvironment,
-                cancellationToken);
-            if (composeStatus.Status is not null)
-            {
-                yield return StackApplyResult.ComposeStatus(composeStatus.Status);
-            }
-
-            applySucceeded = true;
         }
         finally
         {
-            DeleteGeneratedEnvFile(generatedEnvFilePath);
-            DeleteGeneratedDockerConfigDirectory(dockerConfigDirectory);
-            if (applySucceeded && !hasMountedSecrets)
+            DeleteStagedSourceDirectory(stagedSourceRoot);
+            DeleteStagedSourceDirectory(transientRunRoot);
+        }
+    }
+
+    private static async Task<StagedSourceResult> StageTransportSourceAsync(
+        StackApplyCommand command,
+        CancellationToken cancellationToken)
+    {
+        CleanupStaleRunDirectories();
+
+        if (command.SourceFiles is not { Count: > 0 })
+            return StagedSourceResult.Empty;
+
+        if (command.SourceFiles.Count > MaxTransportSourceFiles)
+            return StagedSourceResult.Failure($"Stack source contains more than {MaxTransportSourceFiles} files.");
+
+        var totalBytes = command.SourceFiles.Sum(static file => (long)file.Content.Length);
+        if (totalBytes > MaxTransportSourceBytes)
+            return StagedSourceResult.Failure($"Stack source exceeds the {MaxTransportSourceBytes / (1024 * 1024)} MiB transport limit.");
+
+        var root = Path.Combine(Constants.StacksDir, "runs", Guid.NewGuid().ToString("N"));
+        string? error = null;
+        try
+        {
+            Directory.CreateDirectory(root);
+            TryRestrictFilePermissions(root);
+
+            foreach (var sourceFile in command.SourceFiles)
             {
-                DeleteMountedSecretFiles(generatedFilesDirectory);
+                var targetPath = ResolveSourcePath(root, sourceFile.RelativePath);
+                var parent = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrWhiteSpace(parent))
+                    Directory.CreateDirectory(parent);
+
+                await System.IO.File.WriteAllBytesAsync(targetPath, sourceFile.Content, cancellationToken);
+                TryRestrictFilePermissions(targetPath);
             }
-            else if (applySucceeded && mountedSecretFiles is not null)
+
+            ValidateTransportPath(root, command.SourceWorkingDirectory, "source working directory");
+            foreach (var path in command.SourceComposeFilePaths ?? [])
+                ValidateTransportPath(root, path, "Compose file");
+            foreach (var path in command.SourceEnvFilePaths ?? [])
+                ValidateTransportPath(root, path, "environment file");
+            ValidateTransportPath(root, command.LabelsOverrideFilePath, "labels override file", required: false);
+            ValidateTransportPath(root, command.GeneratedFilesDirectory, "generated files directory", required: false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            DeleteStagedSourceDirectory(root);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            error = $"Unable to stage Stack source: {ex.Message}";
+        }
+
+        if (error is null)
+            return StagedSourceResult.Success(root);
+
+        DeleteStagedSourceDirectory(root);
+        return StagedSourceResult.Failure(error);
+    }
+
+    private static void ValidateTransportPath(
+        string root,
+        string? path,
+        string description,
+        bool required = true)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            if (required)
+                throw new InvalidDataException($"The {description} is required.");
+            return;
+        }
+
+        _ = ResolveSourcePath(root, path);
+    }
+
+    private static string ResolveSourcePath(string? stagedSourceRoot, string path)
+    {
+        if (string.IsNullOrWhiteSpace(stagedSourceRoot))
+            return Path.GetFullPath(path);
+        if (Path.IsPathRooted(path))
+            throw new InvalidDataException("Transported Stack source paths must be relative.");
+
+        var root = Path.GetFullPath(stagedSourceRoot);
+        var resolved = Path.GetFullPath(Path.Combine(root, path));
+        var rootPrefix = root.EndsWith(Path.DirectorySeparatorChar)
+            ? root
+            : root + Path.DirectorySeparatorChar;
+        if (!resolved.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Transported Stack source path escapes the run directory.");
+
+        return resolved;
+    }
+
+    private static void DeleteStagedSourceDirectory(string? stagedSourceRoot)
+    {
+        if (string.IsNullOrWhiteSpace(stagedSourceRoot) || !Directory.Exists(stagedSourceRoot))
+            return;
+
+        try
+        {
+            Directory.Delete(stagedSourceRoot, recursive: true);
+        }
+        catch
+        {
+            // A later Stack run removes stale Citadel-owned run directories.
+        }
+    }
+
+    private static void CleanupStaleRunDirectories()
+    {
+        var runsRoot = Path.Combine(Constants.StacksDir, "runs");
+        if (!Directory.Exists(runsRoot))
+            return;
+
+        var cutoff = DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(30));
+        try
+        {
+            foreach (var directory in Directory.EnumerateDirectories(runsRoot))
             {
-                PruneMountedSecretFiles(generatedFilesDirectory, mountedSecretFiles);
+                if (!Guid.TryParseExact(Path.GetFileName(directory), "N", out _)
+                    || Directory.GetLastWriteTimeUtc(directory) >= cutoff)
+                {
+                    continue;
+                }
+
+                DeleteStagedSourceDirectory(directory);
             }
         }
+        catch
+        {
+            // Cleanup is best effort and must not prevent the next deployment.
+        }
+    }
+
+    private static void DeleteGeneratedComposeFile(string? generatedComposeFilePath)
+    {
+        if (!string.IsNullOrWhiteSpace(generatedComposeFilePath) && System.IO.File.Exists(generatedComposeFilePath))
+            System.IO.File.Delete(generatedComposeFilePath);
     }
 
     private static void DeleteGeneratedEnvFile(string? generatedEnvFilePath)
@@ -297,6 +663,7 @@ internal class StackService : IStackService
         IReadOnlyList<StackSecretFile> secretFiles,
         IReadOnlyList<string> serviceNames,
         Encoding encoding,
+        bool useSwarmSecrets,
         CancellationToken cancellationToken)
     {
         var targetServiceNames = serviceNames
@@ -326,7 +693,9 @@ internal class StackService : IStackService
         var overridePath = Path.Combine(generatedFilesDirectory, $"citadel.secrets.{version}.yml");
         await System.IO.File.WriteAllTextAsync(
             overridePath,
-            BuildSecretMountsOverride(targetServiceNames, sourceBySecret),
+            useSwarmSecrets
+                ? BuildSwarmSecretMountsOverride(targetServiceNames, sourceBySecret, version)
+                : BuildSecretMountsOverride(targetServiceNames, sourceBySecret),
             encoding,
             cancellationToken);
 
@@ -353,6 +722,14 @@ internal class StackService : IStackService
         }
 
         DeleteSecretOverrideFiles(generatedFilesDirectory, retainedFiles.OverrideFilePath);
+    }
+
+    private static void DeleteMountedSecretVersion(MountedSecretFiles generatedFiles)
+    {
+        if (Directory.Exists(generatedFiles.SecretsDirectory))
+            Directory.Delete(generatedFiles.SecretsDirectory, recursive: true);
+        if (System.IO.File.Exists(generatedFiles.OverrideFilePath))
+            System.IO.File.Delete(generatedFiles.OverrideFilePath);
     }
 
     private static void DeleteSecretOverrideFiles(string generatedFilesDirectory, string? retainedOverrideFilePath)
@@ -418,6 +795,128 @@ internal class StackService : IStackService
         return builder.ToString();
     }
 
+    private static string BuildSwarmSecretMountsOverride(
+        IReadOnlyList<string> serviceNames,
+        IReadOnlyList<(StackSecretFile Secret, string SourcePath)> secrets,
+        string version)
+    {
+        var resources = secrets.Select(item => (
+            item.Secret,
+            item.SourcePath,
+            Key: $"citadel-{NormalizeSwarmSecretKey(item.Secret.Name)}-{version}"))
+            .ToArray();
+        var builder = new StringBuilder();
+        builder.AppendLine("services:");
+        foreach (var serviceName in serviceNames)
+        {
+            builder.Append("  ").Append(QuoteYaml(serviceName)).AppendLine(":");
+            builder.AppendLine("    secrets:");
+            foreach (var resource in resources)
+            {
+                builder.Append("      - source: ").AppendLine(QuoteYaml(resource.Key));
+                builder.Append("        target: ").AppendLine(QuoteYaml(Path.GetFileName(resource.Secret.TargetPath)));
+            }
+        }
+
+        builder.AppendLine("secrets:");
+        foreach (var resource in resources)
+        {
+            builder.Append("  ").Append(QuoteYaml(resource.Key)).AppendLine(":");
+            builder.Append("    file: ").AppendLine(QuoteYaml(resource.SourcePath));
+        }
+
+        return builder.ToString();
+    }
+
+    private static string BuildRetainedSwarmSecretsOverride(
+        IReadOnlyList<StackRetainedSwarmSecret> secrets)
+    {
+        var builder = new StringBuilder();
+        var serviceGroups = secrets
+            .SelectMany(secret => secret.Mounts.Select(mount => (Secret: secret, Mount: mount)))
+            .GroupBy(static item => item.Mount.ServiceName, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (serviceGroups.Length > 0)
+        {
+            builder.AppendLine("services:");
+            foreach (var serviceGroup in serviceGroups)
+            {
+                builder.Append("  ").Append(QuoteYaml(serviceGroup.Key)).AppendLine(":");
+                builder.AppendLine("    secrets:");
+                foreach (var item in serviceGroup
+                             .OrderBy(static item => item.Secret.ComposeResourceName, StringComparer.OrdinalIgnoreCase)
+                             .ThenBy(static item => item.Mount.TargetName, StringComparer.OrdinalIgnoreCase))
+                {
+                    builder.Append("      - source: ").AppendLine(QuoteYaml(item.Secret.ComposeResourceName));
+                    builder.Append("        target: ").AppendLine(QuoteYaml(item.Mount.TargetName));
+                }
+            }
+        }
+
+        builder.AppendLine("secrets:");
+        foreach (var secret in secrets
+                     .OrderBy(static secret => secret.ComposeResourceName, StringComparer.OrdinalIgnoreCase))
+        {
+            builder.Append("  ").Append(QuoteYaml(secret.ComposeResourceName)).AppendLine(":");
+            builder.AppendLine("    external: true");
+            builder.Append("    name: ").AppendLine(QuoteYaml(secret.DockerResourceName));
+        }
+
+        return builder.ToString();
+    }
+
+    private static string BuildRetainedSwarmConfigsOverride(
+        IReadOnlyList<StackRetainedSwarmConfig> configs)
+    {
+        var builder = new StringBuilder();
+        var serviceGroups = configs
+            .SelectMany(config => config.Mounts.Select(mount => (Config: config, Mount: mount)))
+            .GroupBy(static item => item.Mount.ServiceName, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (serviceGroups.Length > 0)
+        {
+            builder.AppendLine("services:");
+            foreach (var serviceGroup in serviceGroups)
+            {
+                builder.Append("  ").Append(QuoteYaml(serviceGroup.Key)).AppendLine(":");
+                builder.AppendLine("    configs:");
+                foreach (var item in serviceGroup
+                             .OrderBy(static item => item.Config.ComposeResourceName, StringComparer.OrdinalIgnoreCase)
+                             .ThenBy(static item => item.Mount.TargetName, StringComparer.OrdinalIgnoreCase))
+                {
+                    builder.Append("      - source: ").AppendLine(QuoteYaml(item.Config.ComposeResourceName));
+                    builder.Append("        target: ").AppendLine(QuoteYaml(item.Mount.TargetName));
+                }
+            }
+        }
+
+        builder.AppendLine("configs:");
+        foreach (var config in configs
+                     .OrderBy(static config => config.ComposeResourceName, StringComparer.OrdinalIgnoreCase))
+        {
+            builder.Append("  ").Append(QuoteYaml(config.ComposeResourceName)).AppendLine(":");
+            builder.AppendLine("    external: true");
+            builder.Append("    name: ").AppendLine(QuoteYaml(config.DockerResourceName));
+        }
+
+        return builder.ToString();
+    }
+
+    private static string NormalizeSwarmSecretKey(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            builder.Append(char.IsAsciiLetterOrDigit(character) || character is '-' or '_'
+                ? char.ToLowerInvariant(character)
+                : '-');
+        }
+
+        return builder.Length == 0 ? "secret" : builder.ToString();
+    }
+
     private static string QuoteYaml(string value)
         => $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
 
@@ -475,6 +974,108 @@ internal class StackService : IStackService
         {
             yield return StackApplyResult.Finished(finalExitCode.Value);
         }
+    }
+
+    private async IAsyncEnumerable<StackApplyResult> RunDockerStackDeployAsync(
+        IReadOnlyList<string> composeFilePaths,
+        string stackNamespace,
+        bool pullImages,
+        bool withRegistryAuth,
+        string workingDirectory,
+        Dictionary<string, string> environmentVariables,
+        string dockerConfigDirectory,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(SwarmDeployTimeout);
+        int? finalExitCode = null;
+        var timedOut = false;
+
+        var outputEnumerator = commandExecutor.StreamAsync(
+            DockerExecutable,
+            BuildStackDeployArguments(composeFilePaths, stackNamespace, pullImages, withRegistryAuth),
+            environmentVariables,
+            workingDirectory,
+            dockerConfigDirectory,
+            timeout.Token).GetAsyncEnumerator(timeout.Token);
+        try
+        {
+            while (true)
+            {
+                var next = await ReadProcessOutputAsync(outputEnumerator);
+                if (next.Error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                {
+                    timedOut = true;
+                    break;
+                }
+                if (next.Error is not null)
+                    throw next.Error;
+                if (!next.HasOutput || next.Output is null)
+                    break;
+
+                var output = next.Output;
+                if (!string.IsNullOrWhiteSpace(output.StdOut))
+                    yield return StackApplyResult.StdOut(output.StdOut);
+
+                if (!string.IsNullOrWhiteSpace(output.StdErr))
+                    yield return StackApplyResult.StdErr(output.StdErr);
+
+                if (output.ExitCode is int exitCode)
+                    finalExitCode = exitCode;
+            }
+        }
+        finally
+        {
+            await outputEnumerator.DisposeAsync();
+        }
+
+        if (timedOut)
+        {
+            yield return StackApplyResult.StdErr("docker stack deploy timed out after 5 minutes.");
+            yield return StackApplyResult.Finished(124);
+        }
+        else if (finalExitCode.HasValue)
+        {
+            yield return StackApplyResult.Finished(finalExitCode.Value);
+        }
+    }
+
+    private static async Task<(bool HasOutput, ProcessOutput? Output, Exception? Error)> ReadProcessOutputAsync(
+        IAsyncEnumerator<ProcessOutput> enumerator)
+    {
+        try
+        {
+            return await enumerator.MoveNextAsync()
+                ? (true, enumerator.Current, null)
+                : (false, null, null);
+        }
+        catch (Exception ex)
+        {
+            return (false, null, ex);
+        }
+    }
+
+    internal static string[] BuildStackDeployArguments(
+        IReadOnlyList<string> composeFilePaths,
+        string stackNamespace,
+        bool pullImages,
+        bool withRegistryAuth)
+    {
+        var args = new List<string> { "stack", "deploy" };
+        foreach (var composeFilePath in composeFilePaths)
+        {
+            args.Add("--compose-file");
+            args.Add(composeFilePath);
+        }
+
+        args.Add("--prune");
+        args.Add("--resolve-image");
+        args.Add(pullImages ? "always" : "changed");
+        if (withRegistryAuth)
+            args.Add("--with-registry-auth");
+        args.Add("--detach=true");
+        args.Add(stackNamespace);
+        return [.. args];
     }
 
     private async IAsyncEnumerable<StackApplyResult> RunDockerComposeDownAsync(
@@ -850,6 +1451,45 @@ internal class StackService : IStackService
         return env;
     }
 
+    private static async Task<Dictionary<string, string>> BuildSwarmProcessEnvironmentAsync(
+        IReadOnlyList<string> envFilePaths,
+        IEnumerable<string>? environmentVariables,
+        CancellationToken cancellationToken)
+    {
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var envFilePath in envFilePaths)
+        {
+            foreach (var line in await System.IO.File.ReadAllLinesAsync(envFilePath, cancellationToken))
+            {
+                var value = line.Trim();
+                if (value.Length == 0 || value.StartsWith('#'))
+                    continue;
+                if (value.StartsWith("export ", StringComparison.Ordinal))
+                    value = value[7..].TrimStart();
+
+                var separatorIndex = value.IndexOf('=');
+                if (separatorIndex <= 0)
+                    continue;
+
+                var name = value[..separatorIndex].Trim();
+                var content = value[(separatorIndex + 1)..].Trim();
+                if (content.Length >= 2
+                    && ((content[0] == '"' && content[^1] == '"')
+                        || (content[0] == '\'' && content[^1] == '\'')))
+                {
+                    content = content[1..^1];
+                }
+
+                environment[name] = content;
+            }
+        }
+
+        foreach (var (name, value) in BuildProcessEnvironment(environmentVariables))
+            environment[name] = value;
+
+        return environment;
+    }
+
     private async IAsyncEnumerable<StackApplyResult> RunStackCommandAsync(
         StackCommand stackCommand,
         string rootWorkingDirectory,
@@ -980,5 +1620,14 @@ internal class StackService : IStackService
             }
         }
         """;
+    }
+
+    private sealed record StagedSourceResult(string? RootPath, string? ErrorMessage)
+    {
+        public static StagedSourceResult Empty { get; } = new(null, null);
+
+        public static StagedSourceResult Success(string rootPath) => new(rootPath, null);
+
+        public static StagedSourceResult Failure(string errorMessage) => new(null, errorMessage);
     }
 }

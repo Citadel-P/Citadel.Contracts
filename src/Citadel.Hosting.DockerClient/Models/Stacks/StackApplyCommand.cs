@@ -21,12 +21,41 @@ public sealed record StackApplyCommand(
     string? LabelsOverrideFilePath = null,
     string? GeneratedFilesDirectory = null,
     IReadOnlyList<StackSecretFile>? SecretFiles = null,
-    IReadOnlyList<string>? SecretTargetServiceNames = null);
+    IReadOnlyList<string>? SecretTargetServiceNames = null,
+    StackOrchestrationMode OrchestrationMode = StackOrchestrationMode.DockerCompose,
+    IReadOnlyList<StackSourceFile>? SourceFiles = null,
+    IReadOnlyList<StackRetainedSwarmSecret>? RetainedSwarmSecrets = null,
+    IReadOnlyList<StackRetainedSwarmConfig>? RetainedSwarmConfigs = null,
+    bool ConvertComposeProjectToSwarm = false);
+
+public enum StackOrchestrationMode
+{
+    DockerCompose = 0,
+    DockerSwarm = 1
+}
 
 public sealed record StackSecretFile(
     string Name,
     string TargetPath,
     string Content);
+
+public sealed record StackSourceFile(
+    string RelativePath,
+    byte[] Content);
+
+public sealed record StackRetainedSwarmSecret(
+    string ComposeResourceName,
+    string DockerResourceName,
+    IReadOnlyList<StackRetainedSwarmSecretMount> Mounts);
+
+public sealed record StackRetainedSwarmSecretMount(string ServiceName, string TargetName);
+
+public sealed record StackRetainedSwarmConfig(
+    string ComposeResourceName,
+    string DockerResourceName,
+    IReadOnlyList<StackRetainedSwarmConfigMount> Mounts);
+
+public sealed record StackRetainedSwarmConfigMount(string ServiceName, string TargetName);
 
 public abstract record StackSpec(
     string? ProjectName,

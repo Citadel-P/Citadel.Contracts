@@ -9,6 +9,8 @@ internal static class ContainerMappers
     private const string CitadelSystemRoleLabel = "com.citadel.system-role";
     private const string CitadelLabelPrefix = "com.citadel.";
     private const string LegacyCitadelLabelPrefix = "x-citadel.";
+    private const string ComposeProjectLabel = "com.docker.compose.project";
+    private const string SwarmStackNamespaceLabel = "com.docker.stack.namespace";
 
     public static IEnumerable<ContainerResult> Map(this ICollection<ContainerSummary> containers)
     => containers.Select(Map);
@@ -26,7 +28,7 @@ internal static class ContainerMappers
             Created: container.Created,
             ImageID: container.ImageID,
             Name: container.Names?.ElementAt(0) ?? "N/A",
-            Stack: container.Labels.TryGetValue("com.docker.compose.project", out var stack) == true ? stack : null,
+            Stack: GetStack(container.Labels),
             StackId: GetStackId(container.Labels),
             IsSystem: isSystem,
             SystemRole: isSystem ? GetSystemRole(container.Labels) : null,
@@ -37,6 +39,19 @@ internal static class ContainerMappers
 
     internal static bool IsSwarmTask(IDictionary<string, string>? labels)
         => labels?.ContainsKey("com.docker.swarm.task.id") == true;
+
+    private static string? GetStack(IDictionary<string, string>? labels)
+    {
+        if (labels is null)
+            return null;
+        if (labels.TryGetValue(ComposeProjectLabel, out var composeProject) && !string.IsNullOrWhiteSpace(composeProject))
+            return composeProject;
+        return IsSwarmTask(labels)
+               && labels.TryGetValue(SwarmStackNamespaceLabel, out var stackNamespace)
+               && !string.IsNullOrWhiteSpace(stackNamespace)
+            ? stackNamespace
+            : null;
+    }
 
     private static bool HasCitadelOwnershipLabels(IDictionary<string, string>? labels)
         => labels?.Keys.Any(label =>
