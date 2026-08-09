@@ -27,6 +27,16 @@ message StackApplyRequest {
     optional string generated_files_directory = 18;
     repeated StackSecretFile secret_files = 19;
     repeated string secret_target_service_names = 20;
+    StackOrchestrationMode orchestration_mode = 21;
+    repeated StackSourceFile source_files = 22;
+    repeated StackRetainedSwarmSecret retained_swarm_secrets = 23;
+    repeated StackRetainedSwarmConfig retained_swarm_configs = 24;
+    bool convert_compose_project_to_swarm = 25;
+}
+
+enum StackOrchestrationMode {
+    DockerCompose = 0;
+    DockerSwarm = 1;
 }
 
 message StackCommand {
@@ -38,6 +48,33 @@ message StackSecretFile {
     string name = 1;
     string target_path = 2;
     string content = 3;
+}
+
+message StackSourceFile {
+    string relative_path = 1;
+    bytes content = 2;
+}
+
+message StackRetainedSwarmSecret {
+    string compose_resource_name = 1;
+    string docker_resource_name = 2;
+    repeated StackRetainedSwarmSecretMount mounts = 3;
+}
+
+message StackRetainedSwarmSecretMount {
+    string service_name = 1;
+    string target_name = 2;
+}
+
+message StackRetainedSwarmConfig {
+    string compose_resource_name = 1;
+    string docker_resource_name = 2;
+    repeated StackRetainedSwarmConfigMount mounts = 3;
+}
+
+message StackRetainedSwarmConfigMount {
+    string service_name = 1;
+    string target_name = 2;
 }
 
 message StackApplyResponse {
