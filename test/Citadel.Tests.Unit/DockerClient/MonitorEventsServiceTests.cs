@@ -1,6 +1,7 @@
 using Hosting.DockerClient;
 using Hosting.DockerClient.Models.Platforms;
 using Hosting.DockerClient.Services;
+using LightResults;
 using Moq;
 
 namespace Tests.Unit.DockerClient;
@@ -79,13 +80,55 @@ public sealed class MonitorEventsServiceTests
         Assert.True(container.Container.IsSwarmTask);
     }
 
-    private static MonitorEventsService CreateService() => new(
-        Mock.Of<IDockerClient>(),
+    [Fact]
+    public async Task ContainerCreate_ShouldInspectWhenTheListResponseOmitsTheImageId()
+    {
+        var dockerClient = new Mock<IDockerClient>();
+        dockerClient
+            .Setup(client => client.ContainerList(
+                true,
+                null,
+                null,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new ContainerSummary
+                {
+                    Id = "container-1",
+                    Image = "nginx:latest",
+                    ImageID = null!,
+                    Names = ["/nginx"]
+                }
+            ]);
+        var containerService = new Mock<IContainerService>();
+        containerService
+            .Setup(service => service.InspectAsync("container-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Success(new ContainerInspectResponse { Image = "sha256:nginx" }));
+        var service = CreateService(dockerClient.Object, containerService.Object);
+        var message = new EventMessage
+        {
+            Type = EventMessageType.Container,
+            Action = "create",
+            Scope = EventMessageScope.Local,
+            Actor = new EventActor { ID = "container-1" }
+        };
+
+        var result = await service.GetEventAsync(message, TestContext.Current.CancellationToken);
+
+        var container = Assert.IsType<DaemonContainerResult>(result);
+        Assert.Equal("sha256:nginx", container.Container.ImageID);
+    }
+
+    private static MonitorEventsService CreateService(
+        IDockerClient? dockerClient = null,
+        IContainerService? containerService = null) => new(
+        dockerClient ?? Mock.Of<IDockerClient>(),
         Mock.Of<ICacheService>(),
         Mock.Of<IImageService>(),
         Mock.Of<IVolumeService>(),
         Mock.Of<INetworkService>(),
-        Mock.Of<IContainerService>(),
+        containerService ?? Mock.Of<IContainerService>(),
         Mock.Of<IStreamService>(),
         Mock.Of<Microsoft.Extensions.Logging.ILogger<MonitorEventsService>>());
 }

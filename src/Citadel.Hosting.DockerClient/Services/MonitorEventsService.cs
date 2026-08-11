@@ -150,6 +150,15 @@ internal class MonitorEventsService(
             summary.State = MapActionToState(@event.Action, summary.State ?? ContainerSummaryState.Exited);
 
             container = ContainerMappers.Map(summary);
+            if (string.IsNullOrWhiteSpace(container.ImageID))
+            {
+                var inspectResult = await containerService.InspectAsync(@event.Actor.ID, cancellationToken)
+                    .ConfigureAwait(false);
+                if (inspectResult.IsSuccess(out var inspection) && !string.IsNullOrWhiteSpace(inspection.Image))
+                {
+                    container = container with { ImageID = inspection.Image };
+                }
+            }
         }
 
         // Event attributes preserve Swarm ownership even if the container list races with removal.
