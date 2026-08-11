@@ -25,6 +25,7 @@ message DistributionInspectRequest {
 }
 message DistributionInspectResponse {
 	OCIDescriptorResponse descriptor = 1;
+	repeated OCIPlatformResponse platforms = 2;
 }
 message OCIDescriptorResponse {
 	string mediaType = 1;

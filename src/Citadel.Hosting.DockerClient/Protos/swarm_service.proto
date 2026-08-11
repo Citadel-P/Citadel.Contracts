@@ -23,15 +23,17 @@ service SwarmService {
   rpc InspectNetwork (InspectSwarmNetworkRequest) returns (SwarmNetworkMessage);
   rpc ListSecrets (ListSwarmSecretsRequest) returns (ListSwarmSecretsResponse);
   rpc InspectSecret (InspectSwarmSecretRequest) returns (SwarmSecretMessage);
-  rpc CreateSecret (CreateSwarmSecretRequest) returns (google.protobuf.Empty);
+  rpc CreateSecret (CreateSwarmSecretRequest) returns (SwarmResourceCreateResponse);
   rpc UpdateSecretLabels (UpdateSwarmResourceLabelsRequest) returns (google.protobuf.Empty);
   rpc DeleteSecret (DeleteSwarmSecretRequest) returns (google.protobuf.Empty);
   rpc ListConfigs (ListSwarmConfigsRequest) returns (ListSwarmConfigsResponse);
   rpc InspectConfig (InspectSwarmConfigRequest) returns (SwarmConfigMessage);
   rpc GetConfigData (InspectSwarmConfigRequest) returns (SwarmConfigDataResponse);
-  rpc CreateConfig (CreateSwarmConfigRequest) returns (google.protobuf.Empty);
+  rpc CreateConfig (CreateSwarmConfigRequest) returns (SwarmResourceCreateResponse);
   rpc UpdateConfigLabels (UpdateSwarmResourceLabelsRequest) returns (google.protobuf.Empty);
   rpc DeleteConfig (DeleteSwarmConfigRequest) returns (google.protobuf.Empty);
+  rpc CreateSystemService (CreateSystemSwarmServiceRequest) returns (SwarmServiceMutationResponse);
+  rpc UpdateSystemService (UpdateSystemSwarmServiceRequest) returns (SwarmServiceMutationResponse);
 }
 
 message ListSwarmNodesRequest {
@@ -195,6 +197,40 @@ message UpdateManagedSwarmServiceRequest {
 message DeleteManagedSwarmServiceRequest { string operationId = 1; string serviceId = 2; }
 message RestartSwarmServiceRequest { string serviceId = 1; }
 message SwarmServiceMutationResponse { string serviceId = 1; repeated string warnings = 2; }
+message SwarmResourceCreateResponse { string resourceId = 1; }
+
+message SystemSwarmServiceSpecMessage {
+  string image = 1;
+  repeated string environment = 2;
+  string managerNodeId = 3;
+  string stateVolumeName = 4;
+  string bootstrapSecretId = 5;
+  string bootstrapSecretName = 6;
+  string caConfigId = 7;
+  string caConfigName = 8;
+  int64 limitNanoCpus = 9;
+  int64 limitMemoryBytes = 10;
+  int64 pidsLimit = 11;
+  int64 stopGracePeriodNanoseconds = 12;
+  repeated string supportedArchitectures = 13;
+}
+
+message CreateSystemSwarmServiceRequest {
+  string dockerName = 1;
+  SystemSwarmServiceSpecMessage spec = 2;
+  map<string, string> labels = 3;
+  map<string, string> containerLabels = 4;
+  string operationId = 5;
+}
+
+message UpdateSystemSwarmServiceRequest {
+  string serviceId = 1;
+  uint64 versionIndex = 2;
+  SystemSwarmServiceSpecMessage spec = 3;
+  map<string, string> labels = 4;
+  map<string, string> containerLabels = 5;
+  string operationId = 6;
+}
 
 message ListSwarmTasksRequest { int32 maxItems = 1; }
 message ListSwarmTasksResponse { repeated SwarmTaskMessage tasks = 1; }

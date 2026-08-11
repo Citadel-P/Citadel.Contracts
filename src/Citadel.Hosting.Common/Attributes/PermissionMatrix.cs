@@ -17,7 +17,8 @@ public static class PermissionMatrix
             (SpecificPermission.Logs, PermissionLevel.Read),
             (SpecificPermission.Pull, PermissionLevel.Read),
             (SpecificPermission.Terminal, PermissionLevel.Read),
-            (SpecificPermission.Inspect, PermissionLevel.Read)),
+            (SpecificPermission.Inspect, PermissionLevel.Read),
+            (SpecificPermission.ManageNodeAgents, PermissionLevel.Execute)),
         [ResourceType.Deployment] = PermissionCapabilitySet.Create(
             (SpecificPermission.Apply, PermissionLevel.Read),
             (SpecificPermission.ResourceBindings, PermissionLevel.Read),

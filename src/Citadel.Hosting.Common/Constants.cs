@@ -2,6 +2,8 @@
 
 public static class Constants
 {
+    public const int EdgeAgentProtocolVersion = 2;
+
     public static class WellKnownSignalRGroups
     {
         public static string StacksGroup => "stacks";
@@ -39,6 +41,8 @@ public static class Constants
         public static string AlertEventsGroup => "alert-events";
         public static string AlertEventsUserGroup(Guid userId) => $"alert-events:user:{userId}";
         public static string ContainerExecGroup(string containerId, string sessionId) => $"container-exec:{containerId}:{sessionId}";
+        public static string SwarmTaskExecGroup(Guid platformId, string taskId, string sessionId) =>
+            $"swarm-task-exec:{platformId:D}:{taskId}:{sessionId}";
         public static string ContainersGroup(Guid platformId) => $"containers:{platformId}";
         public static string ImagesGroup(Guid platformId) => $"images:{platformId}";
     }

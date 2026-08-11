@@ -10,6 +10,7 @@ public static partial class Validators
     private const int hashIdMinLength = 4;
     private const int hashIdMaxLength = 71;
     private const string hashIdRegex = "^[a-z0-9:]+$";
+    private const string containerIdRegex = "^(?:[a-z0-9:]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$";
     private const string identifierRegex = "^[a-zA-Z0-9-_]+$";
     public const string RegistryUrlRegex = @"^((([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)(\.([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?))*)|((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9]))(:[0-9]{1,5})?(\/[a-zA-Z0-9._-]+)*$";
     private const string ipRangeOrSubnetRegex = @"^(?:\d{1,3}\.){3}\d{1,3}\/(?:[0-9]|[1-2][0-9]|3[0-2])$";
@@ -27,7 +28,7 @@ public static partial class Validators
         => builder.NotEmpty().Length(hashIdMinLength, hashIdMaxLength).Matches(hashIdRegex).WithMessage("Must be a valid id");
 
     public static IRuleBuilderOptions<T, string> ValidContainerId<T>(this IRuleBuilder<T, string> builder)
-        => builder.NotEmpty().Length(hashIdMinLength, hashIdMaxLength).Matches(hashIdRegex).WithMessage("Must be a valid container id");
+        => builder.NotEmpty().Length(hashIdMinLength, hashIdMaxLength).Matches(containerIdRegex).WithMessage("Must be a valid container id");
 
     public static IRuleBuilderOptions<T, string> ValidHostOrIP<T>(this IRuleBuilder<T, string> builder)
         => builder.NotEmpty().Length(hashIdMinLength, hashIdMaxLength * 2).Matches(hostOrIpWithPortRegex).WithMessage("Must be a valid Ip or Hostname eg 198.172.0.1:8001");
@@ -35,7 +36,7 @@ public static partial class Validators
     public static IRuleBuilderOptions<T, string> ValidNameIdentifier<T>(this IRuleBuilder<T, string> builder)
         => builder.NotEmpty().Length(idMinLength, idMaxLength).Matches(identifierRegex).WithMessage("Must be a valid name, no whitespace or special chars are allowed.");
 
-    public static IRuleBuilderOptions<T, string> ValidIPv4RangeOrSubnet<T>(this IRuleBuilder<T, string> builder, 
+    public static IRuleBuilderOptions<T, string> ValidIPv4RangeOrSubnet<T>(this IRuleBuilder<T, string> builder,
         string errorMessage = "IpRange must be a valid CIDR notation (e.g., 172.20.10.0/24)")
         => builder.NotEmpty().Matches(ipRangeOrSubnetRegex).WithMessage(errorMessage);
 

@@ -26,7 +26,11 @@ public interface IContainerService
     Task<Result<IExecSession>> ExecAsync(string containerId, string[] cmd, CancellationToken cancellationToken);
     Task<Result<BinaryExecSession>> ExecBinaryAsync(BinaryExecCommand command, CancellationToken cancellationToken);
 
-    IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, CancellationToken cancellationToken);
+    IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(
+        string containerId,
+        CancellationToken cancellationToken,
+        bool follow = true,
+        int tail = 100);
     IAsyncEnumerable<ContainerResult> StreamContainerStatsAsync(string containerId, int intervalMs, CancellationToken cancellationToken);
     IAsyncEnumerable<Dictionary<string, ContainerStatResult>> StreamContainersStatsAsync(int intervalMs, CancellationToken cancellationToken);
 }
@@ -435,17 +439,21 @@ internal class ContainerService(IDockerClient dockerClient, IStreamService strea
         }
     }
 
-    public async IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(string containerId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<ReadOnlyMemory<byte>> StreamLogsAsync(
+        string containerId,
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        bool follow = true,
+        int tail = 100)
     {
         var streamTask = dockerClient.ContainerLogs(
             id: containerId,
-            follow: true,
+            follow: follow,
             stdout: true,
             stderr: true,
             since: 0,
             until: 0,
             timestamps: true,
-            tail: "100",
+            tail: Math.Clamp(tail, 1, 10_000).ToString(System.Globalization.CultureInfo.InvariantCulture),
             cancellationToken: cancellationToken);
 
         await foreach (var snapshot in streamUtilService.MonitorStreamForBytesAsync(streamTask, cancellationToken))

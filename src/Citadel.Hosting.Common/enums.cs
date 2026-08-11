@@ -50,6 +50,7 @@ public enum SpecificPermission
     Restore = 1 << 7,
     Browse = 1 << 8,
     Download = 1 << 9,
+    ManageNodeAgents = 1 << 10,
 }
 
 public enum ResourceAction

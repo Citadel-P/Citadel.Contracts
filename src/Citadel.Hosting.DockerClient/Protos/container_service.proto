@@ -32,6 +32,8 @@ message ListContainersRequest {
 
 message ContainerLogRequest {
     string containerId = 1;
+    optional bool follow = 2;
+    int32 tail = 3;
 }
 
 message StreamContainersStatsRequest {

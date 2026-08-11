@@ -37,15 +37,21 @@ public interface ISwarmService
     Task<Result<SwarmNetworkResult>> InspectNetworkAsync(string networkId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmSecretResult>>> ListSecretsAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmSecretResult>> InspectSecretAsync(string secretId, CancellationToken cancellationToken);
-    Task<Result> CreateSecretAsync(CreateSwarmSecretCommand command, CancellationToken cancellationToken);
+    Task<Result<SwarmResourceCreateResult>> CreateSecretAsync(CreateSwarmSecretCommand command, CancellationToken cancellationToken);
     Task<Result> UpdateSecretLabelsAsync(UpdateSwarmSecretLabelsCommand command, CancellationToken cancellationToken);
     Task<Result> DeleteSecretAsync(string secretId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<SwarmConfigResult>>> ListConfigsAsync(int maxItems, CancellationToken cancellationToken);
     Task<Result<SwarmConfigResult>> InspectConfigAsync(string configId, CancellationToken cancellationToken);
     Task<Result<byte[]>> GetConfigDataAsync(string configId, CancellationToken cancellationToken);
-    Task<Result> CreateConfigAsync(CreateSwarmConfigCommand command, CancellationToken cancellationToken);
+    Task<Result<SwarmResourceCreateResult>> CreateConfigAsync(CreateSwarmConfigCommand command, CancellationToken cancellationToken);
     Task<Result> UpdateConfigLabelsAsync(UpdateSwarmConfigLabelsCommand command, CancellationToken cancellationToken);
     Task<Result> DeleteConfigAsync(string configId, CancellationToken cancellationToken);
+    Task<Result<SwarmServiceMutationResult>> CreateSystemServiceAsync(
+        CreateSystemSwarmServiceCommand command,
+        CancellationToken cancellationToken);
+    Task<Result<SwarmServiceMutationResult>> UpdateSystemServiceAsync(
+        UpdateSystemSwarmServiceCommand command,
+        CancellationToken cancellationToken);
 }
 
 internal sealed class SwarmService(IDockerClient dockerClient, IStreamService streamService) : ISwarmService
@@ -273,17 +279,18 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
         CancellationToken cancellationToken) =>
         ExecuteAsync(async () => MapSecret(await dockerClient.SecretInspect(secretId, cancellationToken)), cancellationToken);
 
-    public Task<Result> CreateSecretAsync(
+    public Task<Result<SwarmResourceCreateResult>> CreateSecretAsync(
         CreateSwarmSecretCommand command,
         CancellationToken cancellationToken) =>
-        ExecuteMutationAsync(async () =>
+        ExecuteAsync(async () =>
         {
-            await dockerClient.SecretCreate(new Body5
+            var response = await dockerClient.SecretCreate(new Body5
             {
                 Name = command.Name,
                 Data = Convert.ToBase64String(command.Data),
                 Labels = command.Labels.ToDictionary()
             }, cancellationToken);
+            return new SwarmResourceCreateResult(response.Id);
         }, cancellationToken);
 
     public Task<Result> UpdateSecretLabelsAsync(
@@ -323,17 +330,18 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             return Convert.FromBase64String(config.Spec?.Data ?? string.Empty);
         }, cancellationToken);
 
-    public Task<Result> CreateConfigAsync(
+    public Task<Result<SwarmResourceCreateResult>> CreateConfigAsync(
         CreateSwarmConfigCommand command,
         CancellationToken cancellationToken) =>
-        ExecuteMutationAsync(async () =>
+        ExecuteAsync(async () =>
         {
-            await dockerClient.ConfigCreate(new Body6
+            var response = await dockerClient.ConfigCreate(new Body6
             {
                 Name = command.Name,
                 Data = Convert.ToBase64String(command.Data),
                 Labels = command.Labels.ToDictionary()
             }, cancellationToken);
+            return new SwarmResourceCreateResult(response.Id);
         }, cancellationToken);
 
     public Task<Result> UpdateConfigLabelsAsync(
@@ -353,6 +361,41 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
 
     public Task<Result> DeleteConfigAsync(string configId, CancellationToken cancellationToken) =>
         ExecuteMutationAsync(() => dockerClient.ConfigDelete(configId, cancellationToken), cancellationToken);
+
+    public Task<Result<SwarmServiceMutationResult>> CreateSystemServiceAsync(
+        CreateSystemSwarmServiceCommand command,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            var response = await dockerClient.ServiceCreate(
+                BuildSystemCreateSpec(command),
+                string.Empty,
+                cancellationToken);
+            return new SwarmServiceMutationResult(response.ID, CopyWarnings(response.Warnings));
+        }, cancellationToken);
+
+    public Task<Result<SwarmServiceMutationResult>> UpdateSystemServiceAsync(
+        UpdateSystemSwarmServiceCommand command,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(async () =>
+        {
+            var current = await dockerClient.ServiceInspect(
+                command.ServiceId,
+                insertDefaults: false,
+                cancellationToken);
+            if (current.Spec is null)
+                throw new InvalidDataException($"Docker Service '{command.ServiceId}' has no specification.");
+
+            var response = await dockerClient.ServiceUpdate(
+                command.ServiceId,
+                checked((int)command.VersionIndex),
+                RegistryAuthFrom.Spec,
+                rollback: string.Empty,
+                BuildSystemUpdateSpec(current.Spec, command),
+                x_Registry_Auth: string.Empty,
+                cancellationToken);
+            return new SwarmServiceMutationResult(command.ServiceId, CopyWarnings(response.Warnings));
+        }, cancellationToken);
 
     private static async Task<Result<T>> ExecuteAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)
         where T : class
@@ -801,6 +844,179 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             EndpointSpec = BuildEndpointSpec(spec.Ports),
             Networks = []
         };
+
+    private static Body3 BuildSystemCreateSpec(CreateSystemSwarmServiceCommand command) => new()
+    {
+        Name = command.DockerName,
+        Labels = command.Labels.ToDictionary(StringComparer.Ordinal),
+        TaskTemplate = BuildSystemTaskSpec(command.Spec, command.ContainerLabels),
+        Mode = new Mode { Global = new object() },
+        UpdateConfig = BuildSystemUpdateConfig(),
+        RollbackConfig = BuildSystemRollbackConfig(),
+        EndpointSpec = new EndpointSpec { Mode = EndpointSpecMode.Vip, Ports = [] },
+        Networks = []
+    };
+
+    private static Body4 BuildSystemUpdateSpec(
+        ServiceSpec current,
+        UpdateSystemSwarmServiceCommand command) => new()
+    {
+        Name = current.Name,
+        Labels = command.Labels.ToDictionary(StringComparer.Ordinal),
+        TaskTemplate = BuildSystemTaskSpec(command.Spec, command.ContainerLabels),
+        Mode = new Mode { Global = new object() },
+        UpdateConfig = BuildSystemUpdateConfig(),
+        RollbackConfig = BuildSystemRollbackConfig(),
+        EndpointSpec = new EndpointSpec { Mode = EndpointSpecMode.Vip, Ports = [] },
+        Networks = []
+    };
+
+    private static TaskSpec BuildSystemTaskSpec(
+        SystemSwarmServiceSpec spec,
+        IReadOnlyDictionary<string, string> containerLabels)
+    {
+        var mounts = new List<Mount>(3)
+        {
+            new()
+            {
+                Type = MountType.Bind,
+                Source = "/var/run/docker.sock",
+                Target = "/var/run/docker.sock",
+                ReadOnly = false
+            },
+            new()
+            {
+                Type = MountType.Volume,
+                Source = spec.StateVolumeName,
+                Target = "/app/data",
+                ReadOnly = false
+            },
+            new()
+            {
+                Type = MountType.Tmpfs,
+                Target = "/tmp",
+                ReadOnly = false,
+                TmpfsOptions = new TmpfsOptions { SizeBytes = 64 * 1024 * 1024, Mode = 448 }
+            }
+        };
+
+        var configs = string.IsNullOrWhiteSpace(spec.CaConfigId)
+            ? []
+            : new Configs[]
+            {
+                new()
+                {
+                    ConfigID = spec.CaConfigId,
+                    ConfigName = spec.CaConfigName,
+                    File = new File2
+                    {
+                        Name = "citadel-core-ca.crt",
+                        UID = "0",
+                        GID = "0",
+                        Mode = ReadOnlyFileMode
+                    }
+                }
+            };
+
+        return new TaskSpec
+        {
+            ContainerSpec = new ContainerSpec
+            {
+                Image = spec.Image,
+                Labels = containerLabels.ToDictionary(StringComparer.Ordinal),
+                Env = spec.Environment.ToArray(),
+                User = "0",
+                ReadOnly = true,
+                Init = true,
+                Privileges = new Privileges { NoNewPrivileges = true },
+                Mounts = mounts,
+                Secrets =
+                [
+                    new Secrets
+                    {
+                        SecretID = spec.BootstrapSecretId,
+                        SecretName = spec.BootstrapSecretName,
+                        File = new File
+                        {
+                            Name = "citadel-edge-bootstrap",
+                            UID = "0",
+                            GID = "0",
+                            Mode = 256
+                        }
+                    }
+                ],
+                Configs = configs,
+                CapabilityDrop = ["ALL"],
+                StopGracePeriod = spec.StopGracePeriodNanoseconds,
+                HealthCheck = new HealthConfig
+                {
+                    Test = ["CMD-SHELL", "wget -q -O - http://127.0.0.1:9000/health >/dev/null || exit 1"],
+                    Interval = 30_000_000_000,
+                    Timeout = 5_000_000_000,
+                    Retries = 3,
+                    StartPeriod = 10_000_000_000
+                }
+            },
+            Resources = new Resources2
+            {
+                Limits = new Limit
+                {
+                    NanoCPUs = spec.LimitNanoCpus,
+                    MemoryBytes = spec.LimitMemoryBytes,
+                    Pids = spec.PidsLimit
+                }
+            },
+            Placement = new Placement
+            {
+                Constraints =
+                [
+                    "node.platform.os == linux",
+                    $"node.id != {spec.ManagerNodeId}"
+                ],
+                Platforms = spec.SupportedArchitectures
+                    .Select(static architecture => new Platform
+                    {
+                        OS = "linux",
+                        Architecture = architecture
+                    })
+                    .ToArray()
+            },
+            RestartPolicy = new RestartPolicy2
+            {
+                Condition = RestartPolicy2Condition.Any,
+                Delay = 5_000_000_000
+            },
+            LogDriver = new LogDriver
+            {
+                Name = "json-file",
+                Options = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["max-size"] = "10m",
+                    ["max-file"] = "3"
+                }
+            }
+        };
+    }
+
+    private static UpdateConfig BuildSystemUpdateConfig() => new()
+    {
+        Parallelism = 1,
+        Delay = 0,
+        FailureAction = UpdateConfigFailureAction.Rollback,
+        Monitor = 30_000_000_000,
+        MaxFailureRatio = 0,
+        Order = UpdateConfigOrder.StopFirst
+    };
+
+    private static RollbackConfig BuildSystemRollbackConfig() => new()
+    {
+        Parallelism = 1,
+        Delay = 0,
+        FailureAction = RollbackConfigFailureAction.Pause,
+        Monitor = 30_000_000_000,
+        MaxFailureRatio = 0,
+        Order = RollbackConfigOrder.StopFirst
+    };
 
     private static Body4 OverlayUpdateSpec(
         ServiceSpec current,
