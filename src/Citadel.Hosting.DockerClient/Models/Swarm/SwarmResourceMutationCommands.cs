@@ -21,6 +21,8 @@ public sealed record CreateSwarmConfigCommand(
     byte[] Data,
     IReadOnlyDictionary<string, string> Labels);
 
+public sealed record SwarmResourceCreateResult(string ResourceId);
+
 public sealed record UpdateSwarmConfigLabelsCommand(
     string ConfigId,
     long VersionIndex,

@@ -74,11 +74,18 @@ enum EdgeCommandKind {
   SWARM_SERVICE_DELETE = 113;
   SWARM_SERVICE_RESTART = 114;
   SWARM_NODE_UPDATE = 115;
+  SWARM_SYSTEM_SERVICE_CREATE = 116;
+  SWARM_SYSTEM_SERVICE_UPDATE = 117;
 }
 
 enum EdgeAgentResourceType {
   EDGE_AGENT_RESOURCE_TYPE_PLATFORM = 0;
   EDGE_AGENT_RESOURCE_TYPE_BUILD_AGENT_POOL = 1;
+}
+
+enum EdgeAgentProfile {
+  EDGE_AGENT_PROFILE_ORDINARY = 0;
+  EDGE_AGENT_PROFILE_SWARM_NODE = 1;
 }
 
 message AgentEnvelope {
@@ -127,6 +134,13 @@ message AgentHello {
   EdgeAgentResourceType resource_type = 8;
   string resource_id = 9;
   string daemon_id = 10;
+  EdgeAgentProfile profile = 11;
+  string cluster_id = 12;
+  string node_id = 13;
+  string docker_hostname = 14;
+  string swarm_role = 15;
+  string service_id = 16;
+  string task_id = 17;
 }
 
 message EnrollmentRequest {
@@ -137,6 +151,13 @@ message EnrollmentRequest {
   int32 protocol_version = 5;
   string capabilities_json = 6;
   string daemon_id = 7;
+  EdgeAgentProfile profile = 8;
+  string cluster_id = 9;
+  string node_id = 10;
+  string docker_hostname = 11;
+  string swarm_role = 12;
+  string service_id = 13;
+  string task_id = 14;
 }
 
 message AuthChallenge {
@@ -156,6 +177,13 @@ message AgentHeartbeat {
   string hostname = 3;
   string agent_version = 4;
   string capabilities_json = 5;
+  string daemon_id = 6;
+  string cluster_id = 7;
+  string node_id = 8;
+  string docker_hostname = 9;
+  string service_id = 10;
+  string task_id = 11;
+  string swarm_role = 12;
 }
 
 message SessionAccepted {
@@ -164,6 +192,7 @@ message SessionAccepted {
   string session_id = 3;
   EdgeAgentResourceType resource_type = 4;
   string resource_id = 5;
+  string node_id = 6;
 }
 
 message SessionRejected {
@@ -181,6 +210,7 @@ message EdgeCommand {
   bool expects_stream = 8;
   EdgeAgentResourceType resource_type = 9;
   string resource_id = 10;
+  string node_id = 11;
 }
 
 message StreamInput {

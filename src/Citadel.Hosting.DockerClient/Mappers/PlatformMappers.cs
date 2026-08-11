@@ -31,6 +31,7 @@ internal static class PlatformMappers
             OsVersion: response.OSVersion,
             MemoryTotal: response.MemTotal ?? 0,
             CpuCount: response.NCPU ?? 0,
+            Hostname: response.Name,
             SwarmInfo: response.Swarm?.Map(swarm, serviceCount, runningTaskCount)
         );
     }
@@ -51,8 +52,8 @@ internal static class PlatformMappers
             Managers: response.Managers ?? 0,
             LocalNodeState: response.LocalNodeState?.ToString() ?? string.Empty,
             RemoteManagers: response.RemoteManagers?.Select(s => new SwarmPeerResult(Address: s.Addr, NodeId: s.NodeID )) ?? [],
-            ClusterId: swarm?.ID,
-            ClusterCreatedAt: DateTimeOffset.TryParse(swarm?.CreatedAt, out var createdAt) ? createdAt : null,
+            ClusterId: swarm?.ID ?? response.Cluster?.ID,
+            ClusterCreatedAt: DateTimeOffset.TryParse(swarm?.CreatedAt ?? response.Cluster?.CreatedAt, out var createdAt) ? createdAt : null,
             ServiceCount: serviceCount,
             RunningTaskCount: runningTaskCount
         );

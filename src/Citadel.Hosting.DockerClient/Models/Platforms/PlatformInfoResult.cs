@@ -21,7 +21,8 @@ public sealed record PlatformInfoResult(
     PlatformStatResult? PlatformStatistics = null,
     string? AgentRuntimeImage = null,
     long? ImageUsedBytes = null,
-    long? VolumeUsedBytes = null);
+    long? VolumeUsedBytes = null,
+    string? Hostname = null);
 
 public sealed record PlatformStreamResult (
     int NetworkCount,
