@@ -27,6 +27,7 @@ namespace Hosting.DockerClient
     /// * remove the converter attribute  [JsonConverter(typeof(JsonStringEnumConverter))] as it takes precedence over the global json config
     /// * Some anonymous types has been replaced with empty struct
     /// * Make VolumeScope? Scope nullable
+    /// * SecretCreate and ConfigCreate use SwarmResourceCreateResponse because Docker returns an uppercase "ID" property
     /// if you were to regenerate this Docker client, you must keep the changes above
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("Refitter", "1.5.3.0")]
@@ -3325,7 +3326,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Post("/secrets/create")]
-        Task<IDResponse> SecretCreate([Body] Body5 body, CancellationToken cancellationToken = default);
+        Task<SwarmResourceCreateResponse> SecretCreate([Body] Body5 body, CancellationToken cancellationToken = default);
 
         /// <summary>Inspect a secret</summary>
         /// <param name="id">ID of the secret</param>
@@ -3478,7 +3479,7 @@ namespace Hosting.DockerClient
         /// </list>
         /// </exception>
         [Post("/configs/create")]
-        Task<IDResponse> ConfigCreate([Body] Body6 body, CancellationToken cancellationToken = default);
+        Task<SwarmResourceCreateResponse> ConfigCreate([Body] Body6 body, CancellationToken cancellationToken = default);
 
         /// <summary>Inspect a config</summary>
         /// <param name="id">ID of the config</param>
@@ -6839,6 +6840,22 @@ namespace Hosting.DockerClient
         [JsonPropertyName("Id")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public string Id { get; set; }
+
+    }
+
+    /// <summary>
+    /// Response to a Swarm secret or config create request.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.3.0.0 (NJsonSchema v11.2.0.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SwarmResourceCreateResponse
+    {
+        /// <summary>
+        /// The ID of the newly created Swarm resource.
+        /// </summary>
+
+        [JsonPropertyName("ID")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public string ID { get; set; }
 
     }
 

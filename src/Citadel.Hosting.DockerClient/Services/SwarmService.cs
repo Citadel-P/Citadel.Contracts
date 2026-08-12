@@ -290,7 +290,7 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
                 Data = Convert.ToBase64String(command.Data),
                 Labels = command.Labels.ToDictionary()
             }, cancellationToken);
-            return new SwarmResourceCreateResult(response.Id);
+            return new SwarmResourceCreateResult(RequireResourceId(response.ID, "Secret"));
         }, cancellationToken);
 
     public Task<Result> UpdateSecretLabelsAsync(
@@ -341,7 +341,7 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
                 Data = Convert.ToBase64String(command.Data),
                 Labels = command.Labels.ToDictionary()
             }, cancellationToken);
-            return new SwarmResourceCreateResult(response.Id);
+            return new SwarmResourceCreateResult(RequireResourceId(response.ID, "Config"));
         }, cancellationToken);
 
     public Task<Result> UpdateConfigLabelsAsync(
@@ -594,6 +594,14 @@ internal sealed class SwarmService(IDockerClient dockerClient, IStreamService st
             taskTemplate?.ForceUpdate ?? 0,
             includeDefinition ? MapDefinition(spec) : null,
             includeDefinition ? GetAdoptionWarnings(spec) : null);
+    }
+
+    private static string RequireResourceId(string? resourceId, string resourceType)
+    {
+        if (string.IsNullOrWhiteSpace(resourceId))
+            throw new InvalidDataException($"Docker did not return an ID for the created Swarm {resourceType}.");
+
+        return resourceId;
     }
 
     private static SwarmServiceMutationSpec? MapDefinition(ServiceSpec? spec)

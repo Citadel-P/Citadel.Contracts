@@ -2995,6 +2995,16 @@ definitions:
         type: "string"
         x-nullable: false
 
+  SwarmResourceCreateResponse:
+    description: "Response to a Swarm secret or config create request."
+    type: "object"
+    required: ["ID"]
+    properties:
+      ID:
+        description: "The ID of the newly created Swarm resource."
+        type: "string"
+        x-nullable: false
+
   EndpointSettings:
     description: "Configuration for a network endpoint."
     type: "object"
@@ -13114,7 +13124,7 @@ paths:
         201:
           description: "no error"
           schema:
-            $ref: "#/definitions/IDResponse"
+            $ref: "#/definitions/SwarmResourceCreateResponse"
         409:
           description: "name conflicts with an existing object"
           schema:
@@ -13321,7 +13331,7 @@ paths:
         201:
           description: "no error"
           schema:
-            $ref: "#/definitions/IDResponse"
+            $ref: "#/definitions/SwarmResourceCreateResponse"
         409:
           description: "name conflicts with an existing object"
           schema:

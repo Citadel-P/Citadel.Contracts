@@ -93,6 +93,7 @@ internal partial class ContainersContext : JsonSerializerContext
 [JsonSerializable(typeof(ICollection<Config>))]
 [JsonSerializable(typeof(ConfigSpec))]
 [JsonSerializable(typeof(Body6))]
+[JsonSerializable(typeof(SwarmResourceCreateResponse))]
 [JsonSerializable(typeof(PeerNode))]
 [JsonSerializable(typeof(ClusterInfo))]
 [JsonSerializable(typeof(ObjectVersion))]
