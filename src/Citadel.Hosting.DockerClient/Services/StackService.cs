@@ -27,18 +27,24 @@ internal class StackService : IStackService
 
     private readonly ICommandExecutor commandExecutor;
     private readonly Func<TimeSpan, CancellationToken, ValueTask> delayAsync;
+    private readonly string stacksDirectory;
 
     public StackService(ICommandExecutor commandExecutor)
-        : this(commandExecutor, static async (delay, cancellationToken) => await Task.Delay(delay, cancellationToken))
+        : this(
+            commandExecutor,
+            static async (delay, cancellationToken) => await Task.Delay(delay, cancellationToken),
+            Constants.StacksDir)
     {
     }
 
     internal StackService(
         ICommandExecutor commandExecutor,
-        Func<TimeSpan, CancellationToken, ValueTask> delayAsync)
+        Func<TimeSpan, CancellationToken, ValueTask> delayAsync,
+        string stacksDirectory)
     {
         this.commandExecutor = commandExecutor;
         this.delayAsync = delayAsync;
+        this.stacksDirectory = stacksDirectory;
     }
 
     public async IAsyncEnumerable<StackApplyResult> ApplyStreamAsync(StackApplyCommand applyCommand, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -61,14 +67,14 @@ internal class StackService : IStackService
                 && applyCommand.SourceComposeFilePaths is { Count: > 0 };
 
             if (isSwarmApply && !hasStagedSource && !isSourceBackedApply)
-                transientRunRoot = Path.Combine(Constants.StacksDir, "runs", Guid.NewGuid().ToString("N"));
+                transientRunRoot = Path.Combine(stacksDirectory, "runs", Guid.NewGuid().ToString("N"));
 
             var workingDirectory = isSourceBackedApply
                 ? ResolveSourcePath(stagedSourceRoot, applyCommand.SourceWorkingDirectory!)
                 : Path.GetFullPath(
                     transientRunRoot
                     ?? applyCommand.GeneratedFilesDirectory
-                    ?? Path.Combine(Constants.StacksDir, SanitizeSegment(applyCommand.StackName)));
+                    ?? Path.Combine(stacksDirectory, SanitizeSegment(applyCommand.StackName)));
             Directory.CreateDirectory(workingDirectory);
             if (transientRunRoot is not null)
                 TryRestrictFilePermissions(transientRunRoot);
@@ -491,7 +497,7 @@ internal class StackService : IStackService
         }
     }
 
-    private static async Task<StagedSourceResult> StageTransportSourceAsync(
+    private async Task<StagedSourceResult> StageTransportSourceAsync(
         StackApplyCommand command,
         CancellationToken cancellationToken)
     {
@@ -507,7 +513,7 @@ internal class StackService : IStackService
         if (totalBytes > MaxTransportSourceBytes)
             return StagedSourceResult.Failure($"Stack source exceeds the {MaxTransportSourceBytes / (1024 * 1024)} MiB transport limit.");
 
-        var root = Path.Combine(Constants.StacksDir, "runs", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(stacksDirectory, "runs", Guid.NewGuid().ToString("N"));
         string? error = null;
         try
         {
@@ -599,9 +605,9 @@ internal class StackService : IStackService
         }
     }
 
-    private static void CleanupStaleRunDirectories()
+    private void CleanupStaleRunDirectories()
     {
-        var runsRoot = Path.Combine(Constants.StacksDir, "runs");
+        var runsRoot = Path.Combine(stacksDirectory, "runs");
         if (!Directory.Exists(runsRoot))
             return;
 
