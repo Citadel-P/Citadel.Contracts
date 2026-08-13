@@ -252,7 +252,7 @@ public sealed class SwarmServiceTests
         dockerClient
             .Setup(client => client.SecretCreate(It.IsAny<Body5>(), It.IsAny<CancellationToken>()))
             .Callback<Body5, CancellationToken>((body, _) => sent = body)
-            .ReturnsAsync(new IDResponse { Id = "secret-created" });
+            .ReturnsAsync(new SwarmResourceCreateResponse { ID = "secret-created" });
         var result = await CreateService(dockerClient.Object).CreateSecretAsync(
             new CreateSwarmSecretCommand("database-password", "sensitive"u8.ToArray(), new Dictionary<string, string> { ["team"] = "ops" }),
             TestContext.Current.CancellationToken);
@@ -312,7 +312,7 @@ public sealed class SwarmServiceTests
         dockerClient
             .Setup(client => client.ConfigCreate(It.IsAny<Body6>(), It.IsAny<CancellationToken>()))
             .Callback<Body6, CancellationToken>((body, _) => sent = body)
-            .ReturnsAsync(new IDResponse { Id = "config-created" });
+            .ReturnsAsync(new SwarmResourceCreateResponse { ID = "config-created" });
         dockerClient
             .Setup(client => client.ConfigDelete("config-created", It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);

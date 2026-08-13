@@ -18,7 +18,7 @@ public static class Configuration
         services.AddTransient<DockerApiVersionHandler>();
 
         services
-            .AddRefitClient<IDockerClient>(new RefitSettings()
+            .AddRefitGeneratedClient<IDockerClient>(new RefitSettings()
             {
                 ContentSerializer = new STJSourceGeneratorSerializer()
             })

@@ -66,7 +66,7 @@ public sealed class SwarmSerializationTests
         {
             BaseAddress = new Uri("http://localhost")
         };
-        var client = RestService.For<IDockerClient>(
+        var client = RestService.ForGenerated<IDockerClient>(
             httpClient,
             new RefitSettings { ContentSerializer = new STJSourceGeneratorSerializer() });
 
