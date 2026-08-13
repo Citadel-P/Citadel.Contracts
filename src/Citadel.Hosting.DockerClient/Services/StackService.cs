@@ -77,7 +77,7 @@ internal class StackService : IStackService
                     ?? Path.Combine(stacksDirectory, SanitizeSegment(applyCommand.StackName)));
             Directory.CreateDirectory(workingDirectory);
             if (transientRunRoot is not null)
-                TryRestrictFilePermissions(transientRunRoot);
+                TryRestrictDirectoryPermissions(transientRunRoot);
 
             var encodingWithoutBOM = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             var generatedFilesDirectory = isSourceBackedApply
@@ -518,7 +518,7 @@ internal class StackService : IStackService
         try
         {
             Directory.CreateDirectory(root);
-            TryRestrictFilePermissions(root);
+            TryRestrictDirectoryPermissions(root);
 
             foreach (var sourceFile in command.SourceFiles)
             {
@@ -938,6 +938,23 @@ internal class StackService : IStackService
         catch
         {
             // Best effort. The file is still under Citadel's generated stack directory.
+        }
+    }
+
+    private static void TryRestrictDirectoryPermissions(string path)
+    {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+
+        try
+        {
+            System.IO.File.SetUnixFileMode(
+                path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        catch
+        {
+            // Best effort. The directory is still under Citadel's generated stack directory.
         }
     }
 
