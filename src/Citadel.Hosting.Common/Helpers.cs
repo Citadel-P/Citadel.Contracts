@@ -409,5 +409,7 @@ public static class Helpers
                 SpecificPermission.Restore |
                 SpecificPermission.Browse |
                 SpecificPermission.Download |
-                SpecificPermission.ManageNodeAgents);
+                SpecificPermission.ManageNodeAgents |
+                SpecificPermission.Use |
+                SpecificPermission.ManageCredentials);
 }

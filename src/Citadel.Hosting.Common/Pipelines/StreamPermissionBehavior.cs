@@ -27,10 +27,17 @@ public sealed class StreamPermissionBehavior<TMessage, TResponse>(
         if (user.IsAuthenticated != true)
             return Fail(StatusCodes.Status401Unauthorized);
 
+        if (message is IAdministratorRequest
+            && (!user.IsAdmin || user.PrincipalType == AuthenticatedPrincipalType.ServiceAccount))
+            return Fail(StatusCodes.Status403Forbidden);
+
+        if (message is IHumanPrincipalRequest && user.PrincipalType != AuthenticatedPrincipalType.User)
+            return Fail(StatusCodes.Status403Forbidden);
+
         if (user.IsAdmin)
             return next(message, cancellationToken);
 
-        return Execute(message, user.UserId, next, cancellationToken);
+        return Execute(message, user.ActorId, next, cancellationToken);
     }
 
     private async IAsyncEnumerable<TResponse> Execute(

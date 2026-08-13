@@ -1,5 +1,14 @@
 ﻿namespace Hosting.Common;
 
+public enum AuthenticatedPrincipalType
+{
+    Anonymous,
+    User,
+    ServiceAccount,
+    System,
+    Agent
+}
+
 public enum ResourceType
 {
     Platform,
@@ -27,6 +36,7 @@ public enum ResourceType
     Build,
     BuildAgentPool,
     SwarmService,
+    ServiceAccount,
 }
 
 public enum PermissionLevel
@@ -51,6 +61,8 @@ public enum SpecificPermission
     Browse = 1 << 8,
     Download = 1 << 9,
     ManageNodeAgents = 1 << 10,
+    Use = 1 << 11,
+    ManageCredentials = 1 << 12,
 }
 
 public enum ResourceAction

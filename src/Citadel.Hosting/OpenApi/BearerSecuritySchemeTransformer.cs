@@ -10,17 +10,24 @@ public sealed class BearerSecuritySchemeTransformer(IAuthenticationSchemeProvide
     public async Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {
         var authenticationSchemes = await authenticationSchemeProvider.GetAllSchemesAsync();
-        if (authenticationSchemes.Any(authScheme => authScheme.Name == JwtBearerDefaults.AuthenticationScheme))
+        const string citadelBearerScheme = "CitadelBearer";
+        var bearerSchemeName = authenticationSchemes.Any(authScheme => authScheme.Name == citadelBearerScheme)
+            ? citadelBearerScheme
+            : authenticationSchemes.Any(authScheme => authScheme.Name == JwtBearerDefaults.AuthenticationScheme)
+                ? JwtBearerDefaults.AuthenticationScheme
+                : null;
+        if (bearerSchemeName is not null)
         {
             var requirements = new Dictionary<string, IOpenApiSecurityScheme>
             {
-                [JwtBearerDefaults.AuthenticationScheme] = new OpenApiSecurityScheme
+                [bearerSchemeName] = new OpenApiSecurityScheme
                 {
                     Type = SecuritySchemeType.Http,
                     In = ParameterLocation.Header,
-                    BearerFormat = "Json Web Token",
-                    Name = JwtBearerDefaults.AuthenticationScheme,
-                    Scheme = JwtBearerDefaults.AuthenticationScheme,
+                    BearerFormat = "Citadel JWT or cit_sa_ Service Account token",
+                    Description = "Use a Citadel User JWT or Service Account bearer token in the Authorization header.",
+                    Name = "Authorization",
+                    Scheme = "bearer",
                 }
             };
             document.Components ??= new OpenApiComponents();
@@ -35,7 +42,7 @@ public sealed class BearerSecuritySchemeTransformer(IAuthenticationSchemeProvide
                     operation.Value.Security.Add(new OpenApiSecurityRequirement
                     {
                         {
-                            new OpenApiSecuritySchemeReference(JwtBearerDefaults.AuthenticationScheme, document), []
+                            new OpenApiSecuritySchemeReference(bearerSchemeName, document), []
                         }
                     });
                 }

@@ -13,6 +13,9 @@ public static class PermissionMatrix
         [ResourceType.User] = PermissionCapabilitySet.Create(),
         [ResourceType.Team] = PermissionCapabilitySet.Create(),
         [ResourceType.Role] = PermissionCapabilitySet.Create(),
+        [ResourceType.ServiceAccount] = PermissionCapabilitySet.Create(
+            (SpecificPermission.Use, PermissionLevel.Read),
+            (SpecificPermission.ManageCredentials, PermissionLevel.Read)),
         [ResourceType.Platform] = PermissionCapabilitySet.Create(
             (SpecificPermission.Logs, PermissionLevel.Read),
             (SpecificPermission.Pull, PermissionLevel.Read),

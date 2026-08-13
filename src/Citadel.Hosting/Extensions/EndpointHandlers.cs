@@ -107,6 +107,16 @@ public static class EndpointHandlers
         return new HttpValidationProblemDetails(errors);
     }
 
+    public static Results<Created<TView>, ProblemHttpResult> HandleCreated<TModel, TView>(
+        Result<TModel> result,
+        Func<TModel, TView> mapper,
+        Func<TModel, string> location)
+    {
+        return result.IsSuccess(out var value)
+            ? TypedResults.Created(location(value), mapper(value))
+            : HandleFailure(result);
+    }
+
     private static Dictionary<string, object?>? ToProblemExtensions(IError? error)
     {
         if (error is null || error.Metadata.Count == 0)

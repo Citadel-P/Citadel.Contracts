@@ -19,18 +19,25 @@ public sealed class PermissionBehavior<TMessage, TResponse>(
             return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), new UnauthorizedError("Missing user context"));
         }
 
-        if (message is IAdministratorRequest && user.IsAuthenticated != true)
+        if ((message is IAdministratorRequest || message is IHumanPrincipalRequest) && user.IsAuthenticated != true)
         {
             return (TResponse)errorFactoryProvider.CreateErrorResult(
                 typeof(TMessage),
                 new UnauthorizedError("Authentication is required."));
         }
 
-        if (message is IAdministratorRequest && !user.IsAdmin)
+        if (message is IAdministratorRequest && (!user.IsAdmin || user.PrincipalType == AuthenticatedPrincipalType.ServiceAccount))
         {
             return (TResponse)errorFactoryProvider.CreateErrorResult(
                 typeof(TMessage),
                 new ForbiddenError("This operation requires an administrator."));
+        }
+
+        if (message is IHumanPrincipalRequest && user.PrincipalType != AuthenticatedPrincipalType.User)
+        {
+            return (TResponse)errorFactoryProvider.CreateErrorResult(
+                typeof(TMessage),
+                new ForbiddenError("This operation requires an interactive User."));
         }
 
         if (user.IsAuthenticated != true)
@@ -43,7 +50,7 @@ public sealed class PermissionBehavior<TMessage, TResponse>(
             return await next(message, cancellationToken);
         }
 
-        var result = await permissionService.EnforceAsync(message, user.UserId, cancellationToken);
+        var result = await permissionService.EnforceAsync(message, user.ActorId, cancellationToken);
         if (result.IsFailure(out var error))
         {
             return (TResponse)errorFactoryProvider.CreateErrorResult(typeof(TMessage), error);
