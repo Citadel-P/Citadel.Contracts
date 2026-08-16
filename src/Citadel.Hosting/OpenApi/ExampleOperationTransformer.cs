@@ -7,27 +7,28 @@ public class ExampleOperationTransformer : IOpenApiOperationTransformer
 {
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
-        if (operation.RequestBody == null)
+        if (operation.RequestBody?.Content == null)
         {
             return Task.CompletedTask; // No request body, so nothing to add examples to
         }
 
         var examples = context.Description.ActionDescriptor.EndpointMetadata
             .Where(s => s.GetType() == typeof(WithExampleAttribute))
-            .Cast<WithExampleAttribute>();
-        if (!examples.Any())
+            .Cast<WithExampleAttribute>()
+            .ToArray();
+        if (examples.Length == 0)
         {
             return Task.CompletedTask;
         }
 
         foreach (var mediaTypeEntry in operation.RequestBody.Content)
         {
-            var mediaType = mediaTypeEntry.Value;
-            if (mediaType.Examples == null)
+            if (mediaTypeEntry.Value is not OpenApiMediaType mediaType)
             {
-                mediaType.Examples = new Dictionary<string, IOpenApiExample>();
+                continue;
             }
 
+            mediaType.Examples ??= new Dictionary<string, IOpenApiExample>();
             foreach (var exampleAttribute in examples)
             {
                 mediaType.Examples.TryAdd(exampleAttribute.Name, exampleAttribute.Example);
