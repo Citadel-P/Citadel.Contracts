@@ -15,9 +15,10 @@ curl -SL "https://github.com/docker/compose/releases/latest/download/docker-comp
 chmod +x /usr/lib/docker/cli-plugins/docker-compose
 
 ln -sf /usr/lib/docker/cli-plugins/docker-compose /usr/bin/docker-compose
-apk del .build-deps
-rm -rf /var/cache/apk/* /tmp/*
 
 curl -sS https://starship.rs/install.sh | sh -s -- --yes --bin-dir /usr/local/bin
 echo 'export STARSHIP_CONFIG=/starship.toml' >> /root/.bashrc
 echo 'eval "$(starship init bash)"' >> /root/.bashrc
+
+apk del .build-deps
+rm -rf /var/cache/apk/* /tmp/*
