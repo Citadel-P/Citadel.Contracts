@@ -10,7 +10,7 @@ public sealed class RateLimitOperationTransformer : IOpenApiOperationTransformer
         operation.Responses?.TryAdd("429", new OpenApiResponse
         {
             Description = "Too Many Requests",
-            Content = new Dictionary<string, OpenApiMediaType>
+            Content = new Dictionary<string, IOpenApiMediaType>
             {
                 ["application/json"] = new OpenApiMediaType
                 {

@@ -15,7 +15,8 @@ namespace Hosting.Common;
 public static class Helpers
 {
     private static readonly Random Rng = new();
-    private static readonly object HubKeyLock = new();
+    private static readonly Lock JwtKeyLock = new();
+    private static readonly Lock HubKeyLock = new();
 
     /// <summary>
     /// Gets the jwt signing key from the specified file
@@ -23,23 +24,19 @@ public static class Helpers
     /// <remarks>The jwt key is stored in the volume with no encryption</remarks>
     public static string GetJwtSecretFromFile(string jwtFilePath = Constants.JwtFilePath)
     {
-        string jwtKey;
-        if (File.Exists(jwtFilePath))
+        using (JwtKeyLock.EnterScope())
         {
-            char[] buffer = new char[128];
-            using StreamReader reader = new(jwtFilePath);
+            if (File.Exists(jwtFilePath))
+                return File.ReadAllText(jwtFilePath);
 
-            int bytesRead = reader.Read(buffer, 0, buffer.Length);
-            jwtKey = new string(buffer, 0, bytesRead);
-        }
-        else
-        {
-            jwtKey = CreateRandomKey();
-            using StreamWriter writer = new(jwtFilePath);
-            writer.Write(jwtKey);
-        }
+            var directory = Path.GetDirectoryName(jwtFilePath);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
 
-        return jwtKey;
+            var jwtKey = CreateRandomKey();
+            File.WriteAllText(jwtFilePath, jwtKey);
+            return jwtKey;
+        }
     }
 
     public static string GetSecretEncryptionKeyFromFile(string keyFilePath = Constants.SecretEncryptionKeyFilePath)
@@ -72,7 +69,7 @@ public static class Helpers
 
     public static string GetOrCreatePublicKey()
     {
-        lock (HubKeyLock)
+        using (HubKeyLock.EnterScope())
         {
             EnsureHubKeyDirectory();
 
@@ -88,7 +85,7 @@ public static class Helpers
 
     public static Key GetOrCreatePrivateKey()
     {
-        lock (HubKeyLock)
+        using (HubKeyLock.EnterScope())
         {
             EnsureHubKeyDirectory();
 
@@ -104,7 +101,7 @@ public static class Helpers
 
     public static string RotateHubKeyPair()
     {
-        lock (HubKeyLock)
+        using (HubKeyLock.EnterScope())
         {
             EnsureHubKeyDirectory();
             GenerateKeys();
