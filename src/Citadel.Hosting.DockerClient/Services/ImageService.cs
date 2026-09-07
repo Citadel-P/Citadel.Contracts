@@ -408,7 +408,8 @@ internal class ImageService(
                 Stream.Null,
                 contentType: null,
                 registryHeaderName: "X-Registry-Auth",
-                registryHeaderValue: command.RegistryAuth,
+                // Docker requires an auth JSON object even for anonymous registries.
+                registryHeaderValue: string.IsNullOrWhiteSpace(command.RegistryAuth) ? "e30=" : command.RegistryAuth,
                 cancellationToken);
 
             await foreach (var message in streamUtilService.MonitorStreamForMessagesAsync(

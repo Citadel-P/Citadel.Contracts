@@ -5,7 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Hosting.DockerClient.VolumeHelper;
 
-public static class VolumeHelperCommand
+public static partial class VolumeHelperCommand
 {
     private const int TarBufferSize = 128 * 1024;
 
@@ -23,6 +23,9 @@ public static class VolumeHelperCommand
 
         try
         {
+            if (OperatingSystem.IsLinux() && args[0] is "list" or "inspect" or "stream-file" or "stream-directory")
+                return await RunLinuxAsync(args, stdout, stderr, cancellationToken);
+
             return args[0] switch
             {
                 "idle" => await IdleAsync(cancellationToken),
@@ -46,7 +49,9 @@ public static class VolumeHelperCommand
 
     private static async Task<int> IdleAsync(CancellationToken cancellationToken)
     {
-        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        // The API caps downloads at 30 minutes. Exit even if Core disappears so
+        // Docker AutoRemove can reap an otherwise orphaned read-only helper.
+        await Task.Delay(TimeSpan.FromMinutes(31), cancellationToken);
         return 0;
     }
 

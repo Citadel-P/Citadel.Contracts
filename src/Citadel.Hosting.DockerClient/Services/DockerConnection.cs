@@ -14,18 +14,26 @@ internal sealed class DockerConnection(IDockerTransport transport) : IDockerConn
         ArgumentNullException.ThrowIfNull(request);
 
         var stream = await transport.OpenRawStreamAsync(ct).ConfigureAwait(false);
-        await WriteRequestAsync(stream, request, ct).ConfigureAwait(false);
+        try
+        {
+            await WriteRequestAsync(stream, request, ct).ConfigureAwait(false);
 
-        // Get the stream and any bytes read past the \r\n\r\n
-        var response = await ReadUpgradeResponseWithLeftoverAsync(stream, ct).ConfigureAwait(false);
+            // Keep bytes read beyond the response headers.
+            var response = await ReadUpgradeResponseWithLeftoverAsync(stream, ct).ConfigureAwait(false);
 
-        Stream result = response.Leftover is { Length: > 0 }
-            ? new PrefixedStream(response.Stream, response.Leftover)
-            : response.Stream;
+            Stream result = response.Leftover is { Length: > 0 }
+                ? new PrefixedStream(response.Stream, response.Leftover)
+                : response.Stream;
 
-        return response.IsChunked
-            ? new ChunkedReadStream(result)
-            : result;
+            return response.IsChunked
+                ? new ChunkedReadStream(result)
+                : result;
+        }
+        catch
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
 
@@ -91,7 +99,9 @@ internal sealed class DockerConnection(IDockerTransport transport) : IDockerConn
                 if (!statusLine.Contains(" 101 ", StringComparison.Ordinal) &&
                     !statusLine.Contains(" 200 ", StringComparison.Ordinal))
                 {
-                    throw new InvalidOperationException($"Docker upgrade failed: {headerText}");
+                    var body = await ReadErrorBodyAsync(stream, headerText,
+                        buffer.AsMemory(headerEnd, totalRead - headerEnd), ct).ConfigureAwait(false);
+                    throw new InvalidOperationException($"Docker request failed: {statusLine}. {body}");
                 }
 
                 var isChunked = headerText.Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
@@ -108,8 +118,38 @@ internal sealed class DockerConnection(IDockerTransport transport) : IDockerConn
                 return new DockerResponseStream(stream, leftover, isChunked);
             }
 
-            if (totalRead == buffer.Length) Array.Resize(ref buffer, buffer.Length * 2);
+            if (totalRead == buffer.Length)
+            {
+                if (buffer.Length >= 16_384)
+                    throw new InvalidOperationException("Docker response headers exceeded 16 KiB.");
+                Array.Resize(ref buffer, buffer.Length * 2);
+            }
         }
+    }
+
+    private static async Task<string> ReadErrorBodyAsync(Stream stream, string headers,
+        ReadOnlyMemory<byte> prefix, CancellationToken ct)
+    {
+        // Error diagnostics are bounded and never wait for EOF on a keep-alive socket.
+        var length = prefix.Length;
+        foreach (var header in headers.Split("\r\n"))
+            if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(header.AsSpan("Content-Length:".Length).Trim(), out var declared)
+                && declared >= 0)
+                length = declared;
+        length = Math.Min(length, 4096);
+        var body = new byte[length];
+        var copied = Math.Min(prefix.Length, length);
+        prefix.Span[..copied].CopyTo(body);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        while (copied < length)
+        {
+            var read = await stream.ReadAsync(body.AsMemory(copied), timeout.Token).ConfigureAwait(false);
+            if (read == 0) break;
+            copied += read;
+        }
+        return Encoding.UTF8.GetString(body, 0, copied);
     }
 }
 
